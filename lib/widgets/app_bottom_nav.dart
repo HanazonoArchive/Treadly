@@ -42,7 +42,7 @@ class AppBottomNav extends StatelessWidget {
                 textColor: Colors.white,
                 label: Text(
                   '$activeCount',
-                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 10),
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 10),
                 ),
                 child: const Icon(LucideIcons.calendarClock),
               );
@@ -55,7 +55,7 @@ class AppBottomNav extends StatelessWidget {
                 textColor: Colors.white,
                 label: Text(
                   '$activeCount',
-                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 10),
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 10),
                 ),
                 child: const Icon(LucideIcons.calendarClock, color: AppTheme.accentOrange),
               );

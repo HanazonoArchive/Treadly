@@ -560,7 +560,7 @@ class _InquiryChatViewState extends State<InquiryChatView> {
                             style: TextStyle(
                               color: Colors.white,
                               fontSize: 9,
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w600,
                               letterSpacing: 0.5,
                             ),
                           ),
@@ -972,7 +972,7 @@ class TopBarMessageButton extends StatelessWidget {
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 9,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w600,
                         height: 1,
                       ),
                     ),

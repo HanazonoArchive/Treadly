@@ -4,7 +4,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
-FONT_PATH = ROOT / "assets" / "fonts" / "Poppins-Black.ttf"
+FONT_PATH = ROOT / "assets" / "fonts" / "Poppins-Medium.ttf"
 RES_DIR = ROOT / "android" / "app" / "src" / "main" / "res"
 ASSETS_IMG_DIR = ROOT / "assets" / "images"
 

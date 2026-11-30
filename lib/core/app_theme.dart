@@ -26,6 +26,16 @@ class AppTheme {
     useMaterial3: true,
     brightness: Brightness.light,
     fontFamily: 'Poppins',
+    textTheme: Typography.material2021().black.apply(
+          fontFamily: 'Poppins',
+          bodyColor: textPrimary,
+          displayColor: textPrimary,
+        ),
+    primaryTextTheme: Typography.material2021().black.apply(
+          fontFamily: 'Poppins',
+          bodyColor: textPrimary,
+          displayColor: textPrimary,
+        ),
     scaffoldBackgroundColor: bgDark,
     colorScheme: const ColorScheme.light(
       primary: accentOrange,

@@ -86,7 +86,7 @@ class _ProductViewState extends State<ProductView> {
           style: const TextStyle(
             fontFamily: 'Poppins',
             fontSize: 16,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w600,
             letterSpacing: 1.0,
             color: AppTheme.textPrimary,
           ),
@@ -151,7 +151,7 @@ class _ProductViewState extends State<ProductView> {
                         style: const TextStyle(
                           color: AppTheme.accentOrange,
                           fontSize: 11,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w600,
                           letterSpacing: 0.6,
                         ),
                       ),
@@ -186,7 +186,7 @@ class _ProductViewState extends State<ProductView> {
                     style: const TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: 24,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textPrimary,
                       height: 1.15,
                     ),
@@ -203,7 +203,7 @@ class _ProductViewState extends State<ProductView> {
                           style: const TextStyle(
                             fontFamily: 'Poppins',
                             fontSize: 26,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w600,
                             color: AppTheme.textPrimary,
                           ),
                         ),
@@ -303,7 +303,7 @@ class _ProductViewState extends State<ProductView> {
                                         style: TextStyle(
                                           color: AppTheme.accentOrange,
                                           fontSize: 10,
-                                          fontWeight: FontWeight.w800,
+                                          fontWeight: FontWeight.w600,
                                           letterSpacing: 0.5,
                                         ),
                                       ),
@@ -325,7 +325,7 @@ class _ProductViewState extends State<ProductView> {
                     style: TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: 17,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textPrimary,
                     ),
                   ),
@@ -357,7 +357,7 @@ class _ProductViewState extends State<ProductView> {
                       style: TextStyle(
                         fontFamily: 'Poppins',
                         fontSize: 17,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                         color: AppTheme.textPrimary,
                       ),
                     ),
@@ -379,7 +379,7 @@ class _ProductViewState extends State<ProductView> {
                       style: TextStyle(
                         fontFamily: 'Poppins',
                         fontSize: 17,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                         color: AppTheme.textPrimary,
                       ),
                     ),
@@ -478,7 +478,7 @@ class _ProductViewState extends State<ProductView> {
                     _tire.isOutOfStock ? 'OUT OF STOCK' : 'Order',
                     style: const TextStyle(
                       fontFamily: 'Poppins',
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w600,
                       fontSize: 15,
                       letterSpacing: 0.5,
                     ),
@@ -712,7 +712,7 @@ class _ProductViewState extends State<ProductView> {
                             style: const TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: 18,
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w600,
                               color: AppTheme.accentOrange,
                             ),
                           ),
@@ -803,7 +803,7 @@ class _ProductViewState extends State<ProductView> {
                       'Confirm Order',
                       style: TextStyle(
                         fontFamily: 'Poppins',
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w600,
                         fontSize: 15,
                         letterSpacing: 0.5,
                       ),

@@ -164,7 +164,7 @@ class MyPurchaseSection extends StatelessWidget {
                 textColor: Colors.white,
                 label: Text(
                   count > 99 ? '99+' : '$count',
-                  style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 10),
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 10),
                 ),
                 child: Icon(icon, color: AppTheme.accentOrange, size: 24),
               ),

@@ -119,7 +119,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                   style: TextStyle(
                     fontFamily: 'Poppins',
                     fontSize: 20,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                     color: AppTheme.textPrimary,
                   ),
                 ),
@@ -1055,7 +1055,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                     style: const TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: 32,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w600,
                       color: AppTheme.textPrimary,
                       height: 1.1,
                     ),
@@ -1730,7 +1730,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 9,
-                            fontWeight: FontWeight.w900,
+                            fontWeight: FontWeight.w600,
                             height: 1,
                           ),
                         ),

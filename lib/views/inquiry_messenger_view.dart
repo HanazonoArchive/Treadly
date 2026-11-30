@@ -158,7 +158,7 @@ class _InquiryMessengerViewState extends State<InquiryMessengerView> {
               fontFamily: 'Poppins',
               color: AppTheme.textPrimary,
               fontSize: 24,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w600,
               letterSpacing: 0.5,
             ),
           ),
@@ -326,7 +326,7 @@ class _InquiryMessengerViewState extends State<InquiryMessengerView> {
                                     ? AppTheme.accentOrange
                                     : Colors.white,
                                 fontSize: 9.5,
-                                fontWeight: FontWeight.w900,
+                                fontWeight: FontWeight.w600,
                                 height: 1,
                               ),
                             ),
@@ -490,7 +490,7 @@ class _InquiryMessengerViewState extends State<InquiryMessengerView> {
                                 color: AppTheme.textPrimary,
                                 fontSize: 15,
                                 fontWeight: hasUnread
-                                    ? FontWeight.w900
+                                    ? FontWeight.w600
                                     : FontWeight.bold,
                                 letterSpacing: 0.5,
                               ),
@@ -596,7 +596,7 @@ class _InquiryMessengerViewState extends State<InquiryMessengerView> {
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10,
-                                fontWeight: FontWeight.w900,
+                                fontWeight: FontWeight.w600,
                                 height: 1,
                               ),
                             ),

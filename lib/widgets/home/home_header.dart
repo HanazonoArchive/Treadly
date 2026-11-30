@@ -19,7 +19,7 @@ class HomeHeader extends StatelessWidget {
             style: TextStyle(
               fontFamily: 'Poppins',
               fontSize: 28,
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w500,
               letterSpacing: 0.5,
               color: AppTheme.accentOrange,
             ),

@@ -175,7 +175,7 @@ class _InquiriesViewState extends State<InquiriesView> {
                                               ? AppTheme.accentOrange
                                               : Colors.white,
                                           fontSize: 9.5,
-                                          fontWeight: FontWeight.w900,
+                                          fontWeight: FontWeight.w600,
                                           height: 1,
                                         ),
                                       ),
@@ -407,7 +407,7 @@ class _InquiriesViewState extends State<InquiriesView> {
                     style: TextStyle(
                       color: AppTheme.accentOrange,
                       fontSize: 10,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                       letterSpacing: 0.6,
                     ),
                   ),
@@ -775,7 +775,7 @@ class _InquiriesViewState extends State<InquiriesView> {
                     style: TextStyle(
                       fontFamily: 'Poppins',
                       fontSize: 15,
-                      fontWeight: FontWeight.w900,
+                      fontWeight: FontWeight.w600,
                       color: item.status == InquiryStatus.cancelled
                           ? const Color(0xFF94A3B8)
                           : AppTheme.accentOrange,
@@ -1062,7 +1062,7 @@ class _InquiriesViewState extends State<InquiriesView> {
                             style: const TextStyle(
                               fontFamily: 'Poppins',
                               fontSize: 18,
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w600,
                               color: AppTheme.accentOrange,
                             ),
                           ),

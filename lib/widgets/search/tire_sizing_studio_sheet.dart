@@ -321,7 +321,7 @@ class _TireSizingStudioSheetState extends State<TireSizingStudioSheet> {
           label,
           style: const TextStyle(
             fontSize: 9.5,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w600,
             color: Color(0xFF94A3B8),
             letterSpacing: 0.3,
           ),

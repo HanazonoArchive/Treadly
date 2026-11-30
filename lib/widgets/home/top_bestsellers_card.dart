@@ -116,7 +116,7 @@ class TopBestsellersCard extends StatelessWidget {
                   style: const TextStyle(
                     color: AppTheme.accentOrange,
                     fontSize: 11,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                     letterSpacing: 0.5,
                   ),
                 ),
@@ -137,7 +137,7 @@ class TopBestsellersCard extends StatelessWidget {
                   style: const TextStyle(
                     color: AppTheme.textPrimary,
                     fontSize: 18,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w600,
                     height: 1.15,
                   ),
                   maxLines: 1,
@@ -154,7 +154,7 @@ class TopBestsellersCard extends StatelessWidget {
                       style: const TextStyle(
                         color: AppTheme.textPrimary,
                         fontSize: 18,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w600,
                         fontFamily: 'Poppins',
                       ),
                     ),
