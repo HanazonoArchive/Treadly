@@ -60,8 +60,6 @@ class AuthController extends GetxController {
       if (user == null || authEmail != savedEmail.trim().toLowerCase()) {
         await signOut(silent: true);
       }
-    } on TimeoutException {
-
     } catch (e) {
       debugPrint('[AuthController] Session verification note: $e');
     }

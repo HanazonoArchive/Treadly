@@ -30,7 +30,6 @@ Built for CCE106/L (Applications Development and Emerging Technologies).
 - Cloud Firestore for tires, orders, chats and profiles
 - SharedPreferences for the cached session
 - Cloudinary for profile photos (unsigned upload preset)
-- DevicePreview for testing phone layouts on web
 
 ## Getting started
 

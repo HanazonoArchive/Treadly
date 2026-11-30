@@ -1,6 +1,5 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-import 'package:device_preview/device_preview.dart';
 import 'package:get/get.dart';
 
 import 'controllers/auth_controller.dart';
@@ -34,7 +33,7 @@ Future<void> main() async {
   Get.put(AuthController(), permanent: true);
   Get.put(SearchCatalogController(), permanent: true);
 
-  runApp(DevicePreview(enabled: true, builder: (context) => const MyApp()));
+  runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
@@ -45,9 +44,6 @@ class MyApp extends StatelessWidget {
     return GetMaterialApp(
       title: 'Treadly',
       debugShowCheckedModeBanner: false,
-      useInheritedMediaQuery: true,
-      locale: DevicePreview.locale(context),
-      builder: DevicePreview.appBuilder,
       theme: AppTheme.light,
       darkTheme: AppTheme.light,
       themeMode: ThemeMode.light,
