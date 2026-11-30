@@ -117,7 +117,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                 const Text(
                   'Treadly Desk',
                   style: TextStyle(
-                    fontFamily: 'Outfit',
+                    fontFamily: 'Poppins',
                     fontSize: 20,
                     fontWeight: FontWeight.w800,
                     color: AppTheme.textPrimary,
@@ -588,7 +588,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
               Text(
                 inq.formattedTotalPrice,
                 style: const TextStyle(
-                  fontFamily: 'Outfit',
+                  fontFamily: 'Poppins',
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
                   color: AppTheme.textPrimary,
@@ -1053,7 +1053,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                   Text(
                     '₱${_formatAmount(timeframeRevenue)}',
                     style: const TextStyle(
-                      fontFamily: 'Outfit',
+                      fontFamily: 'Poppins',
                       fontSize: 32,
                       fontWeight: FontWeight.w900,
                       color: AppTheme.textPrimary,
@@ -1117,7 +1117,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
             const Text(
               'Order Pipeline & Conversion',
               style: TextStyle(
-                fontFamily: 'Outfit',
+                fontFamily: 'Poppins',
                 color: AppTheme.textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -1151,7 +1151,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                           color: AppTheme.textPrimary,
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
-                          fontFamily: 'Outfit',
+                          fontFamily: 'Poppins',
                         ),
                       ),
                     ],
@@ -1195,7 +1195,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
             const Text(
               'Sales Distribution',
               style: TextStyle(
-                fontFamily: 'Outfit',
+                fontFamily: 'Poppins',
                 color: AppTheme.textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -1301,7 +1301,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                 const Text(
                   'Top Selling Tires',
                   style: TextStyle(
-                    fontFamily: 'Outfit',
+                    fontFamily: 'Poppins',
                     color: AppTheme.textPrimary,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -1361,7 +1361,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                                   Text(
                                     '${idx + 1}',
                                     style: const TextStyle(
-                                      fontFamily: 'Outfit',
+                                      fontFamily: 'Poppins',
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold,
                                       color: AppTheme.accentOrange,
@@ -1446,7 +1446,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
           Text(
             '$count',
             style: TextStyle(
-              fontFamily: 'Outfit',
+              fontFamily: 'Poppins',
               color: color,
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -1487,7 +1487,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                     const Text(
                       'Export Workshop Data',
                       style: TextStyle(
-                        fontFamily: 'Outfit',
+                        fontFamily: 'Poppins',
                         color: AppTheme.textPrimary,
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -1602,7 +1602,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
           Text(
             value,
             style: TextStyle(
-              fontFamily: 'Outfit',
+              fontFamily: 'Poppins',
               color: color,
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -1787,7 +1787,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                           Text(
                             'Staff Settings',
                             style: TextStyle(
-                              fontFamily: 'Outfit',
+                              fontFamily: 'Poppins',
                               color: AppTheme.textPrimary,
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
@@ -1893,13 +1893,13 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                             borderRadius: BorderRadius.circular(10),
                           ),
                         ),
-                        onPressed: () {
+                        onPressed: () async {
                           final newName = nameCtrl.text.trim();
-                          if (newName.isNotEmpty && auth != null) {
-                            auth.updateDisplayName(newName);
-                          }
                           Get.back();
-                          showToast('Staff name updated to "$newName"');
+                          if (newName.isNotEmpty && auth != null) {
+                            await auth.updateDisplayName(newName);
+                            showToast('Staff name updated to "$newName"');
+                          }
                         },
                         child: const Text(
                           'Save Changes',

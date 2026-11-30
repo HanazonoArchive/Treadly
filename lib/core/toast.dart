@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 void showToast(String message) {
+  if (Get.overlayContext == null) return;
   Get.rawSnackbar(
     messageText: Text(
       message,

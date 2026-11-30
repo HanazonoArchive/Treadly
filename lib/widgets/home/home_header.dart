@@ -17,7 +17,7 @@ class HomeHeader extends StatelessWidget {
           const Text(
             'TREADLY',
             style: TextStyle(
-              fontFamily: 'Outfit',
+              fontFamily: 'Poppins',
               fontSize: 28,
               fontWeight: FontWeight.w900,
               letterSpacing: 0.5,

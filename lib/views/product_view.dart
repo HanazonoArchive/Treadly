@@ -84,7 +84,7 @@ class _ProductViewState extends State<ProductView> {
         title: Text(
           _tire.brand.toUpperCase(),
           style: const TextStyle(
-            fontFamily: 'Outfit',
+            fontFamily: 'Poppins',
             fontSize: 16,
             fontWeight: FontWeight.w800,
             letterSpacing: 1.0,
@@ -184,7 +184,7 @@ class _ProductViewState extends State<ProductView> {
                   Text(
                     _tire.model,
                     style: const TextStyle(
-                      fontFamily: 'Outfit',
+                      fontFamily: 'Poppins',
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
                       color: AppTheme.textPrimary,
@@ -201,7 +201,7 @@ class _ProductViewState extends State<ProductView> {
                         () => Text(
                           _tire.formattedPrice,
                           style: const TextStyle(
-                            fontFamily: 'Outfit',
+                            fontFamily: 'Poppins',
                             fontSize: 26,
                             fontWeight: FontWeight.w900,
                             color: AppTheme.textPrimary,
@@ -323,7 +323,7 @@ class _ProductViewState extends State<ProductView> {
                   const Text(
                     'Specifications',
                     style: TextStyle(
-                      fontFamily: 'Outfit',
+                      fontFamily: 'Poppins',
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
                       color: AppTheme.textPrimary,
@@ -355,7 +355,7 @@ class _ProductViewState extends State<ProductView> {
                     const Text(
                       'Overview',
                       style: TextStyle(
-                        fontFamily: 'Outfit',
+                        fontFamily: 'Poppins',
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
                         color: AppTheme.textPrimary,
@@ -377,7 +377,7 @@ class _ProductViewState extends State<ProductView> {
                     const Text(
                       'Compatible Vehicles',
                       style: TextStyle(
-                        fontFamily: 'Outfit',
+                        fontFamily: 'Poppins',
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
                         color: AppTheme.textPrimary,
@@ -477,7 +477,7 @@ class _ProductViewState extends State<ProductView> {
                   child: Text(
                     _tire.isOutOfStock ? 'OUT OF STOCK' : 'Order',
                     style: const TextStyle(
-                      fontFamily: 'Outfit',
+                      fontFamily: 'Poppins',
                       fontWeight: FontWeight.w900,
                       fontSize: 15,
                       letterSpacing: 0.5,
@@ -578,7 +578,7 @@ class _ProductViewState extends State<ProductView> {
                           Text(
                             _tire.fullName,
                             style: const TextStyle(
-                              fontFamily: 'Outfit',
+                              fontFamily: 'Poppins',
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                               color: AppTheme.textPrimary,
@@ -636,7 +636,7 @@ class _ProductViewState extends State<ProductView> {
                           Text(
                             _formatPrice(originalTotal),
                             style: TextStyle(
-                              fontFamily: 'Outfit',
+                              fontFamily: 'Poppins',
                               color: _isSetOfFour ? const Color(0xFF94A3B8) : AppTheme.textPrimary,
                               fontSize: 13,
                               fontWeight: _isSetOfFour ? FontWeight.normal : FontWeight.bold,
@@ -661,7 +661,7 @@ class _ProductViewState extends State<ProductView> {
                             Text(
                               '-${_formatPrice(discountAmount)}',
                               style: const TextStyle(
-                                fontFamily: 'Outfit',
+                                fontFamily: 'Poppins',
                                 color: Color(0xFF10B981),
                                 fontSize: 13,
                                 fontWeight: FontWeight.bold,
@@ -684,7 +684,7 @@ class _ProductViewState extends State<ProductView> {
                           Text(
                             _formatPrice(serviceFee),
                             style: const TextStyle(
-                              fontFamily: 'Outfit',
+                              fontFamily: 'Poppins',
                               color: AppTheme.textPrimary,
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
@@ -710,7 +710,7 @@ class _ProductViewState extends State<ProductView> {
                           Text(
                             _formatPrice(finalPrice),
                             style: const TextStyle(
-                              fontFamily: 'Outfit',
+                              fontFamily: 'Poppins',
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
                               color: AppTheme.accentOrange,
@@ -802,7 +802,7 @@ class _ProductViewState extends State<ProductView> {
                     child: const Text(
                       'Confirm Order',
                       style: TextStyle(
-                        fontFamily: 'Outfit',
+                        fontFamily: 'Poppins',
                         fontWeight: FontWeight.w900,
                         fontSize: 15,
                         letterSpacing: 0.5,

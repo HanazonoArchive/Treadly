@@ -46,15 +46,22 @@ class TopBanner extends StatelessWidget {
         shape: BoxShape.circle,
         color: AppTheme.bgDark,
         border: Border.all(color: AppTheme.accentOrange, width: 2),
-        image: avatarUrl.isNotEmpty
-            ? DecorationImage(image: NetworkImage(avatarUrl), fit: BoxFit.cover)
-            : null,
       ),
-      child: avatarUrl.isEmpty
-          ? const Center(
-              child: Icon(LucideIcons.user, color: AppTheme.textPrimary, size: 28),
+      child: avatarUrl.isNotEmpty
+          ? ClipOval(
+              child: Image.network(
+                avatarUrl,
+                width: 56,
+                height: 56,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const Center(
+                  child: Icon(LucideIcons.user, color: AppTheme.textPrimary, size: 28),
+                ),
+              ),
             )
-          : null,
+          : const Center(
+              child: Icon(LucideIcons.user, color: AppTheme.textPrimary, size: 28),
+            ),
     );
   }
 

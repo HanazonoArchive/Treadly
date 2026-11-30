@@ -123,7 +123,7 @@ class ProductTile extends StatelessWidget {
                     () => Text(
                       tire.formattedPrice,
                       style: const TextStyle(
-                        fontFamily: 'Outfit',
+                        fontFamily: 'Poppins',
                         fontSize: 14.5,
                         fontWeight: FontWeight.w900,
                         color: AppTheme.textPrimary,

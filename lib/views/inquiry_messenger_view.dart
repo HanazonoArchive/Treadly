@@ -155,7 +155,7 @@ class _InquiryMessengerViewState extends State<InquiryMessengerView> {
           const Text(
             'Chats',
             style: TextStyle(
-              fontFamily: 'Outfit',
+              fontFamily: 'Poppins',
               color: AppTheme.textPrimary,
               fontSize: 24,
               fontWeight: FontWeight.w900,
@@ -486,7 +486,7 @@ class _InquiryMessengerViewState extends State<InquiryMessengerView> {
                             Text(
                               item.id.startsWith('#') ? item.id : '#${item.id}',
                               style: TextStyle(
-                                fontFamily: 'Outfit',
+                                fontFamily: 'Poppins',
                                 color: AppTheme.textPrimary,
                                 fontSize: 15,
                                 fontWeight: hasUnread
@@ -644,7 +644,7 @@ class _InquiryMessengerViewState extends State<InquiryMessengerView> {
             Text(
               isGuest ? 'Sign In to View Chats' : 'No Conversations',
               style: const TextStyle(
-                fontFamily: 'Outfit',
+                fontFamily: 'Poppins',
                 color: AppTheme.textPrimary,
                 fontSize: 17,
                 fontWeight: FontWeight.bold,

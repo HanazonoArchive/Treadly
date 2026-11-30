@@ -108,13 +108,22 @@ class SettingsView extends StatelessWidget {
                 shape: BoxShape.circle,
                 color: AppTheme.bgDark,
                 border: Border.all(color: AppTheme.accentOrange, width: 2.5),
-                image: avatarUrl.isNotEmpty
-                    ? DecorationImage(image: NetworkImage(avatarUrl), fit: BoxFit.cover)
-                    : null,
               ),
-              child: avatarUrl.isEmpty
-                  ? const Icon(LucideIcons.user, color: AppTheme.textPrimary, size: 40)
-                  : null,
+              child: avatarUrl.isNotEmpty
+                  ? ClipOval(
+                      child: Image.network(
+                        avatarUrl,
+                        width: 80,
+                        height: 80,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => const Icon(
+                          LucideIcons.user,
+                          color: AppTheme.textPrimary,
+                          size: 40,
+                        ),
+                      ),
+                    )
+                  : const Icon(LucideIcons.user, color: AppTheme.textPrimary, size: 40),
             );
           }),
           Positioned(

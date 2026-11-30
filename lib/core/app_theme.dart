@@ -25,6 +25,7 @@ class AppTheme {
   static final ThemeData light = ThemeData(
     useMaterial3: true,
     brightness: Brightness.light,
+    fontFamily: 'Poppins',
     scaffoldBackgroundColor: bgDark,
     colorScheme: const ColorScheme.light(
       primary: accentOrange,
@@ -40,7 +41,7 @@ class AppTheme {
       centerTitle: false,
       iconTheme: IconThemeData(color: textPrimary),
       titleTextStyle: TextStyle(
-        fontFamily: 'Outfit',
+        fontFamily: 'Poppins',
         color: textPrimary,
         fontSize: 20,
         fontWeight: FontWeight.bold,

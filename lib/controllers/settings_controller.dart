@@ -7,7 +7,6 @@ import 'package:image_picker/image_picker.dart';
 
 import '../core/app_theme.dart';
 import '../core/image_compressor.dart';
-import '../services/firebase_sync_service.dart';
 import 'auth_controller.dart';
 import '../core/toast.dart';
 
@@ -31,12 +30,22 @@ class SettingsController extends GetxController {
     'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80',
   ];
 
+  Worker? _nameSyncWorker;
+  String _lastSyncedAuthName = '';
+
   @override
   void onInit() {
     super.onInit();
-    nameInputController = TextEditingController(
-      text: auth.isGuest.value ? '' : auth.displayName.value,
-    );
+    _lastSyncedAuthName = auth.isGuest.value ? '' : auth.displayName.value;
+    nameInputController = TextEditingController(text: _lastSyncedAuthName);
+    _nameSyncWorker = ever(auth.displayName, (String updated) {
+      if (auth.isGuest.value) return;
+      final currentInput = nameInputController.text;
+      if (currentInput.isEmpty || currentInput == _lastSyncedAuthName) {
+        nameInputController.text = updated;
+      }
+      _lastSyncedAuthName = updated;
+    });
   }
 
   Future<void> updateName() async {
@@ -54,19 +63,10 @@ class SettingsController extends GetxController {
 
     isSavingName.value = true;
     try {
-      await FirebaseSyncService.instance.syncProfile(
-        userId: auth.userId.value,
-        name: newName,
-        email: auth.userEmail.value,
-        avatarUrl: auth.avatarUrl.value,
-      );
-
-      auth.displayName.value = newName;
-
+      await auth.updateDisplayName(newName);
+      _lastSyncedAuthName = newName;
       showToast('Profile name updated to $newName');
     } catch (_) {
-      // Offline fallback: still update locally
-      auth.displayName.value = newName;
       showToast('Name updated locally.');
     } finally {
       isSavingName.value = false;
@@ -79,17 +79,13 @@ class SettingsController extends GetxController {
       return;
     }
 
-    auth.avatarUrl.value = url;
-    try {
-      await FirebaseSyncService.instance.syncProfile(
-        userId: auth.userId.value,
-        name: auth.displayName.value,
-        email: auth.userEmail.value,
-        avatarUrl: url,
-      );
-    } catch (_) {}
+    final cleanUrl = url.trim();
+    if (cleanUrl.isEmpty) return;
 
-    Get.back();
+    await auth.updateAvatarUrl(cleanUrl);
+    if (Get.isBottomSheetOpen ?? false) {
+      Get.back();
+    }
     showToast('Your profile picture has been updated.');
   }
 
@@ -194,6 +190,7 @@ class SettingsController extends GetxController {
 
   @override
   void onClose() {
+    _nameSyncWorker?.dispose();
     nameInputController.dispose();
     customAvatarController.dispose();
     super.onClose();

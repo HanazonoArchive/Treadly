@@ -155,7 +155,7 @@ class TopBestsellersCard extends StatelessWidget {
                         color: AppTheme.textPrimary,
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
-                        fontFamily: 'Outfit',
+                        fontFamily: 'Poppins',
                       ),
                     ),
                     const SizedBox(width: 4),

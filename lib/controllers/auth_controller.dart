@@ -18,6 +18,7 @@ class AuthController extends GetxController {
   final RxString userId = ''.obs;
   final RxString avatarUrl = ''.obs;
   final RxBool isLoading = false.obs;
+  int _profileEditRevision = 0;
 
   bool get isStaff => userEmail.value.trim().toLowerCase().endsWith('@treadly.com');
 
@@ -36,30 +37,59 @@ class AuthController extends GetxController {
       final savedAvatar = prefs.getString('auth_avatar_url');
 
       if (savedUid != null && savedUid.isNotEmpty) {
+        final rev = _profileEditRevision;
         _setAuthenticatedUserDirect(
           newUserId: savedUid,
           email: savedEmail ?? '',
-          name: savedName ?? 'Driver',
+          name: (savedName != null && savedName.trim().isNotEmpty)
+              ? savedName.trim()
+              : _fallbackNameFromEmail(savedEmail ?? ''),
           avatar: savedAvatar ?? '',
           persist: false,
         );
-        await _verifyRestoredSession(savedEmail ?? '');
+        await _verifyRestoredSession(savedEmail ?? '', savedUid, rev);
       }
     } catch (e) {
       debugPrint('[AuthController] SharedPreferences restore note: $e');
     }
   }
 
-  Future<void> _verifyRestoredSession(String savedEmail) async {
+  String _fallbackNameFromEmail(String email) {
+    final trimmed = email.trim();
+    if (trimmed.contains('@')) {
+      return trimmed.split('@').first;
+    }
+    return 'Driver';
+  }
+
+  Future<void> _verifyRestoredSession(
+    String savedEmail,
+    String savedUid,
+    int editRev,
+  ) async {
     try {
-      final user = await fb.FirebaseAuth.instance
-          .authStateChanges()
-          .first
-          .timeout(const Duration(seconds: 8));
+      final user = fb.FirebaseAuth.instance.currentUser ??
+          await fb.FirebaseAuth.instance
+              .authStateChanges()
+              .first
+              .timeout(const Duration(seconds: 8));
       final authEmail = user?.email?.trim().toLowerCase() ?? '';
       if (user == null || authEmail != savedEmail.trim().toLowerCase()) {
         await signOut(silent: true);
+        return;
       }
+
+      // Refresh latest name and avatar from Firestore without overwriting
+      // newer local edits made while restoring.
+      final profile = await _loadOrCreateProfile(authEmail, user.uid);
+      if (_profileEditRevision != editRev || userId.value.isEmpty) return;
+
+      final resolvedUid = profile.uid.isNotEmpty ? profile.uid : savedUid;
+      userId.value = resolvedUid;
+      displayName.value = profile.name;
+      avatarUrl.value = profile.avatar;
+      await _persistSession(resolvedUid, authEmail, profile.name, profile.avatar);
+      await _syncStaffNameCacheIfNeeded(profile.name);
     } catch (e) {
       debugPrint('[AuthController] Session verification note: $e');
     }
@@ -89,43 +119,135 @@ class AuthController extends GetxController {
     if (Get.isRegistered<InquiryController>()) {
       Get.find<InquiryController>().onUserSessionChanged();
     }
-
-    FirebaseSyncService.instance.syncProfile(
-      userId: newUserId,
-      name: displayName.value,
-      email: email,
-      avatarUrl: avatarUrl.value,
-    );
   }
 
   Future<void> updateDisplayName(String newName) async {
     final trimmed = newName.trim();
     if (trimmed.isEmpty) return;
+    _profileEditRevision++;
     displayName.value = trimmed;
+
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('auth_display_name', trimmed);
+      if (userId.value.isNotEmpty) {
+        await prefs.setString('auth_display_name', trimmed);
+      }
       if (isStaff) {
         await prefs.setString('latest_staff_name', trimmed);
         await prefs.setString('staff_display_name', trimmed);
       }
     } catch (_) {}
+
+    try {
+      final currentUser = fb.FirebaseAuth.instance.currentUser;
+      if (currentUser != null) {
+        await currentUser.updateDisplayName(trimmed);
+      }
+    } catch (_) {}
+
     if (userId.value.isNotEmpty) {
-      try {
-        FirebaseSyncService.instance.syncProfile(
-          userId: userId.value,
-          name: trimmed,
-          email: userEmail.value,
-          avatarUrl: avatarUrl.value,
-        );
-      } catch (_) {}
+      await _syncProfileAcrossDocs(
+        name: trimmed,
+        avatar: avatarUrl.value,
+      );
     }
+
     if (isStaff && Get.isRegistered<InquiryController>()) {
       final staffId = userId.value.isNotEmpty ? userId.value : userEmail.value;
-      Get.find<InquiryController>().updateStaffDisplayName(
+      await Get.find<InquiryController>().updateStaffDisplayName(
         staffId: staffId,
         newDisplayName: trimmed,
       );
+    }
+  }
+
+  Future<void> updateAvatarUrl(String newAvatarUrl) async {
+    final trimmed = newAvatarUrl.trim();
+    if (trimmed.isEmpty) return;
+    _profileEditRevision++;
+    avatarUrl.value = trimmed;
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (userId.value.isNotEmpty) {
+        await prefs.setString('auth_avatar_url', trimmed);
+      }
+    } catch (_) {}
+
+    try {
+      final currentUser = fb.FirebaseAuth.instance.currentUser;
+      if (currentUser != null) {
+        await currentUser.updatePhotoURL(trimmed);
+      }
+    } catch (_) {}
+
+    if (userId.value.isNotEmpty) {
+      await _syncProfileAcrossDocs(
+        name: displayName.value,
+        avatar: trimmed,
+      );
+    }
+  }
+
+  Future<void> _syncProfileAcrossDocs({
+    required String name,
+    required String avatar,
+  }) async {
+    final uid = userId.value.trim();
+    final email = userEmail.value.trim().toLowerCase();
+    if (uid.isEmpty) return;
+
+    try {
+      await FirebaseSyncService.instance.syncProfile(
+        userId: uid,
+        name: name,
+        email: email,
+        avatarUrl: avatar,
+      );
+    } catch (e) {
+      debugPrint('[AuthController] Primary profile sync note: $e');
+    }
+
+    try {
+      final authUid = fb.FirebaseAuth.instance.currentUser?.uid;
+      if (authUid != null && authUid.isNotEmpty && authUid != uid) {
+        await FirebaseSyncService.instance.syncProfile(
+          userId: authUid,
+          name: name,
+          email: email,
+          avatarUrl: avatar,
+        );
+      }
+    } catch (_) {}
+
+    if (email.isNotEmpty) {
+      try {
+        final snap = await FirebaseFirestore.instance
+            .collection('users')
+            .where('email', isEqualTo: email)
+            .get();
+        for (final doc in snap.docs) {
+          if (doc.id == uid) continue;
+          await doc.reference.set({
+            'name': name,
+            'avatar_url': avatar,
+            'updated_at': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        }
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _syncStaffNameCacheIfNeeded(String name) async {
+    if (isStaff && name.trim().isNotEmpty && name.trim().toLowerCase() != 'staff') {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('latest_staff_name', name.trim());
+        await prefs.setString('staff_display_name', name.trim());
+      } catch (_) {}
+      if (Get.isRegistered<InquiryController>()) {
+        Get.find<InquiryController>().activeStaffDisplayName.value = name.trim();
+      }
     }
   }
 
@@ -166,17 +288,10 @@ class AuthController extends GetxController {
         email: cleanEmail,
         name: profile.name,
         avatar: profile.avatar,
+        persist: false,
       );
-
-      if (isStaff && profile.name.isNotEmpty && profile.name.toLowerCase() != 'staff') {
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString('latest_staff_name', profile.name);
-        } catch (_) {}
-        if (Get.isRegistered<InquiryController>()) {
-          Get.find<InquiryController>().activeStaffDisplayName.value = profile.name;
-        }
-      }
+      await _persistSession(profile.uid, cleanEmail, profile.name, profile.avatar);
+      await _syncStaffNameCacheIfNeeded(profile.name);
 
       isLoading.value = false;
       showToast('Signed in as ${displayName.value}');
@@ -215,7 +330,9 @@ class AuthController extends GetxController {
         email: cleanEmail,
         name: profile.name,
         avatar: profile.avatar,
+        persist: false,
       );
+      await _persistSession(profile.uid, cleanEmail, profile.name, profile.avatar);
 
       isLoading.value = false;
       showToast('Welcome to Treadly, ${displayName.value}!');
@@ -237,29 +354,95 @@ class AuthController extends GetxController {
     String authUid,
   ) async {
     final users = FirebaseFirestore.instance.collection('users');
-    final snap = await users.where('email', isEqualTo: cleanEmail).limit(1).get();
+    final directDoc = await users.doc(authUid).get();
+    final emailSnap = await users.where('email', isEqualTo: cleanEmail).get();
 
-    if (snap.docs.isNotEmpty) {
-      final doc = snap.docs.first;
-      final data = doc.data();
-      await doc.reference.set({'auth_uid': authUid}, SetOptions(merge: true));
-      return (
-        uid: data['user_id'] as String? ?? doc.id,
-        name: data['name'] as String? ?? cleanEmail.split('@').first,
-        avatar: data['avatar_url'] as String? ?? '',
-      );
+    final docsById = <String, DocumentSnapshot<Map<String, dynamic>>>{};
+    if (directDoc.exists) {
+      docsById[directDoc.id] = directDoc;
+    }
+    for (final doc in emailSnap.docs) {
+      docsById[doc.id] = doc;
     }
 
-    final name = cleanEmail.split('@').first;
+    final defaultName = _fallbackNameFromEmail(cleanEmail);
+    final fbUser = fb.FirebaseAuth.instance.currentUser;
+
+    if (docsById.isNotEmpty) {
+      // Pick canonical doc (prefer authUid doc when present so reads/writes align)
+      final canonicalDoc = docsById[authUid] ?? docsById.values.first;
+      final canonicalData = canonicalDoc.data() ?? <String, dynamic>{};
+      final rawUidField = (canonicalData['user_id'] as String? ?? '').trim();
+      final canonicalUid = directDoc.exists
+          ? authUid
+          : (rawUidField.isNotEmpty ? rawUidField : canonicalDoc.id);
+
+      // Prefer the richest/most recently updated name and avatar across any matching docs
+      String bestName = '';
+      String bestAvatar = '';
+      int bestNameUpdatedMs = -1;
+      int bestAvatarUpdatedMs = -1;
+
+      for (final doc in docsById.values) {
+        final data = doc.data() ?? <String, dynamic>{};
+        final updatedAt = data['updated_at'];
+        final tsMs = updatedAt is Timestamp ? updatedAt.millisecondsSinceEpoch : 0;
+
+        final candidateName = (data['name'] as String? ?? '').trim();
+        final candidateAvatar = (data['avatar_url'] as String? ?? '').trim();
+
+        final isCandidateCustomName =
+            candidateName.isNotEmpty && candidateName != defaultName;
+        final isBestCustomName =
+            bestName.isNotEmpty && bestName != defaultName;
+
+        if (candidateName.isNotEmpty &&
+            ((isCandidateCustomName && !isBestCustomName) ||
+                (isCandidateCustomName == isBestCustomName && tsMs > bestNameUpdatedMs))) {
+          bestName = candidateName;
+          bestNameUpdatedMs = tsMs;
+        }
+        if (candidateAvatar.isNotEmpty && tsMs >= bestAvatarUpdatedMs) {
+          bestAvatar = candidateAvatar;
+          bestAvatarUpdatedMs = tsMs;
+        }
+      }
+
+      if (bestName.isEmpty) {
+        final fbName = (fbUser?.displayName ?? '').trim();
+        bestName = fbName.isNotEmpty ? fbName : defaultName;
+      }
+      if (bestAvatar.isEmpty) {
+        bestAvatar = (fbUser?.photoURL ?? '').trim();
+      }
+
+      // Heal canonical and auth_uid link so future writes and queries always agree
+      try {
+        await users.doc(canonicalUid).set({
+          'user_id': canonicalUid,
+          'auth_uid': authUid,
+          'email': cleanEmail,
+          'name': bestName,
+          'avatar_url': bestAvatar,
+        }, SetOptions(merge: true));
+      } catch (_) {}
+
+      return (uid: canonicalUid, name: bestName, avatar: bestAvatar);
+    }
+
+    final initialName = (fbUser?.displayName ?? '').trim().isNotEmpty
+        ? fbUser!.displayName!.trim()
+        : defaultName;
+    final initialAvatar = (fbUser?.photoURL ?? '').trim();
     await users.doc(authUid).set({
       'user_id': authUid,
       'auth_uid': authUid,
       'email': cleanEmail,
-      'name': name,
-      'avatar_url': '',
+      'name': initialName,
+      'avatar_url': initialAvatar,
       'created_at': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
-    return (uid: authUid, name: name, avatar: '');
+    return (uid: authUid, name: initialName, avatar: initialAvatar);
   }
 
   String _authErrorMessage(String code) {

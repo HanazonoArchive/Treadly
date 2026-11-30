@@ -193,7 +193,7 @@ class _InquiryChatViewState extends State<InquiryChatView> {
                         Text(
                           'Handled by $handlerName',
                           style: const TextStyle(
-                            fontFamily: 'Outfit',
+                            fontFamily: 'Poppins',
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
                             color: AppTheme.textPrimary,
@@ -335,7 +335,7 @@ class _InquiryChatViewState extends State<InquiryChatView> {
             child: Text(
               inq.orderId.startsWith('#') ? inq.orderId : '#${inq.orderId}',
               style: const TextStyle(
-                fontFamily: 'Outfit',
+                fontFamily: 'Poppins',
                 color: AppTheme.textPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
@@ -454,7 +454,7 @@ class _InquiryChatViewState extends State<InquiryChatView> {
           Text(
             inq.formattedTotalPrice,
             style: const TextStyle(
-              fontFamily: 'Outfit',
+              fontFamily: 'Poppins',
               color: AppTheme.accentOrange,
               fontWeight: FontWeight.bold,
               fontSize: 15,
@@ -486,7 +486,7 @@ class _InquiryChatViewState extends State<InquiryChatView> {
             Text(
               isStaff ? 'Start Staff Response' : 'Conversation Started',
               style: const TextStyle(
-                fontFamily: 'Outfit',
+                fontFamily: 'Poppins',
                 color: AppTheme.textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -685,7 +685,7 @@ class _InquiryChatViewState extends State<InquiryChatView> {
               const Text(
                 'Complete Inquiry?',
                 style: TextStyle(
-                  fontFamily: 'Outfit',
+                  fontFamily: 'Poppins',
                   color: AppTheme.textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
@@ -779,7 +779,7 @@ class _InquiryChatViewState extends State<InquiryChatView> {
               const Text(
                 'Reopen Order?',
                 style: TextStyle(
-                  fontFamily: 'Outfit',
+                  fontFamily: 'Poppins',
                   color: AppTheme.textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,

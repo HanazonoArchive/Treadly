@@ -137,7 +137,7 @@ class _TireSizingStudioSheetState extends State<TireSizingStudioSheet> {
                       color: AppTheme.textPrimary,
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
-                      fontFamily: 'Outfit',
+                      fontFamily: 'Poppins',
                     ),
                   ),
                   TextButton.icon(
@@ -292,7 +292,7 @@ class _TireSizingStudioSheetState extends State<TireSizingStudioSheet> {
                           ? 'Apply Filter ($matchCount Tire${matchCount == 1 ? '' : 's'} Found)'
                           : 'Apply Filter (0 In-Store Matches)',
                       style: const TextStyle(
-                        fontFamily: 'Outfit',
+                        fontFamily: 'Poppins',
                         fontWeight: FontWeight.bold,
                         fontSize: 14,
                       ),
@@ -354,7 +354,7 @@ class _TireSizingStudioSheetState extends State<TireSizingStudioSheet> {
                     color: AppTheme.textPrimary,
                     fontSize: 13.5,
                     fontWeight: FontWeight.bold,
-                    fontFamily: 'Outfit',
+                    fontFamily: 'Poppins',
                   ),
                 ),
               );
@@ -446,7 +446,7 @@ class TireFrontPainter extends CustomPainter {
     final textSpan = TextSpan(
       text: width != null ? '$width mm' : 'Width',
       style: const TextStyle(
-        fontFamily: 'Outfit',
+        fontFamily: 'Poppins',
         color: Color(0xFF0F172A),
         fontSize: 10,
         fontWeight: FontWeight.w700,
@@ -558,7 +558,7 @@ class TireSidePainter extends CustomPainter {
     final textSpan = TextSpan(
       text: '$rimText$ratioText',
       style: const TextStyle(
-        fontFamily: 'Outfit',
+        fontFamily: 'Poppins',
         color: Color(0xFF0F172A),
         fontSize: 10,
         fontWeight: FontWeight.w700,

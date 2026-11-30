@@ -314,7 +314,7 @@ class _InquiriesViewState extends State<InquiriesView> {
             Text(
               title,
               style: const TextStyle(
-                fontFamily: 'Outfit',
+                fontFamily: 'Poppins',
                 color: AppTheme.textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
@@ -443,7 +443,7 @@ class _InquiriesViewState extends State<InquiriesView> {
                       Text(
                         '${item.tireBrand} ${item.tireModel}',
                         style: const TextStyle(
-                          fontFamily: 'Outfit',
+                          fontFamily: 'Poppins',
                           color: AppTheme.textPrimary,
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -508,7 +508,7 @@ class _InquiriesViewState extends State<InquiriesView> {
                       child: const Text(
                         'Pay Now',
                         style: TextStyle(
-                          fontFamily: 'Outfit',
+                          fontFamily: 'Poppins',
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                         ),
@@ -555,7 +555,7 @@ class _InquiriesViewState extends State<InquiriesView> {
                                   const Text(
                                     'Cancel Order?',
                                     style: TextStyle(
-                                      fontFamily: 'Outfit',
+                                      fontFamily: 'Poppins',
                                       color: AppTheme.textPrimary,
                                       fontSize: 18,
                                       fontWeight: FontWeight.bold,
@@ -679,7 +679,7 @@ class _InquiriesViewState extends State<InquiriesView> {
               Text(
                 _formatCurrency(origTotal),
                 style: TextStyle(
-                  fontFamily: 'Outfit',
+                  fontFamily: 'Poppins',
                   color: item.isSetOfFour
                       ? const Color(0xFF94A3B8)
                       : AppTheme.textPrimary,
@@ -710,7 +710,7 @@ class _InquiriesViewState extends State<InquiriesView> {
                 Text(
                   '-${_formatCurrency(discountAmount)}',
                   style: const TextStyle(
-                    fontFamily: 'Outfit',
+                    fontFamily: 'Poppins',
                     color: Color(0xFF10B981),
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -733,7 +733,7 @@ class _InquiriesViewState extends State<InquiriesView> {
               Text(
                 _formatCurrency(item.serviceFee),
                 style: const TextStyle(
-                  fontFamily: 'Outfit',
+                  fontFamily: 'Poppins',
                   color: AppTheme.textPrimary,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
@@ -773,7 +773,7 @@ class _InquiriesViewState extends State<InquiriesView> {
                   Text(
                     item.formattedTotalPrice,
                     style: TextStyle(
-                      fontFamily: 'Outfit',
+                      fontFamily: 'Poppins',
                       fontSize: 15,
                       fontWeight: FontWeight.w900,
                       color: item.status == InquiryStatus.cancelled
@@ -996,7 +996,7 @@ class _InquiriesViewState extends State<InquiriesView> {
                             const Text(
                               'Payment',
                               style: TextStyle(
-                                fontFamily: 'Outfit',
+                                fontFamily: 'Poppins',
                                 color: AppTheme.textPrimary,
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
@@ -1060,7 +1060,7 @@ class _InquiriesViewState extends State<InquiriesView> {
                           Text(
                             item.formattedTotalPrice,
                             style: const TextStyle(
-                              fontFamily: 'Outfit',
+                              fontFamily: 'Poppins',
                               fontSize: 18,
                               fontWeight: FontWeight.w900,
                               color: AppTheme.accentOrange,
@@ -1184,7 +1184,7 @@ class _InquiriesViewState extends State<InquiriesView> {
                         child: Text(
                           'Pay ${item.formattedTotalPrice}',
                           style: const TextStyle(
-                            fontFamily: 'Outfit',
+                            fontFamily: 'Poppins',
                             fontWeight: FontWeight.bold,
                             fontSize: 15,
                           ),

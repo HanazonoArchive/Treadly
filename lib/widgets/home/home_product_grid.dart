@@ -23,7 +23,7 @@ class HomeProductGrid extends StatelessWidget {
           const Text(
             'Products',
             style: TextStyle(
-              fontFamily: 'Outfit',
+              fontFamily: 'Poppins',
               fontSize: 18,
               fontWeight: FontWeight.w800,
               color: AppTheme.textPrimary,
