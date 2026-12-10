@@ -1,6 +1,23 @@
 import '../core/pricing.dart';
 import '../core/shop.dart';
 
+/// Distinguishes a tire purchase order from an open pre-purchase question chat.
+enum InquiryType {
+  order,
+  openChat;
+}
+
+extension InquiryTypeX on InquiryType {
+  String get value => this == InquiryType.openChat ? 'open_chat' : 'order';
+
+  static InquiryType fromString(String? val) {
+    if (val?.trim().toLowerCase() == 'open_chat') {
+      return InquiryType.openChat;
+    }
+    return InquiryType.order;
+  }
+}
+
 /// Order status. Labels shown to users: Unpaid, Placed, Confirmed, Installed, Cancelled.
 enum InquiryStatus {
   unpaid,
@@ -156,9 +173,10 @@ class InquiryMessage {
   }
 }
 
-/// A customer order (stored in the inquiries collection).
+/// A customer order or open chat (stored in the inquiries collection).
 class TireInquiry {
   final String id;
+  final InquiryType threadType;
   final String userId;
   final String customerName;
   final String customerPhone;
@@ -184,6 +202,7 @@ class TireInquiry {
 
   const TireInquiry({
     required this.id,
+    this.threadType = InquiryType.order,
     required this.userId,
     required this.customerName,
     required this.customerPhone,
@@ -208,16 +227,31 @@ class TireInquiry {
     required this.updatedAt,
   });
 
-  int get totalTiresCount => isSetOfFour ? quantity * 4 : quantity;
+  bool get isOpenChat => threadType == InquiryType.openChat;
+
+  String get openChatTopic =>
+      tireModel.trim().isNotEmpty ? tireModel.trim() : 'General Question';
+
+  int get totalTiresCount => isOpenChat ? 0 : (isSetOfFour ? quantity * 4 : quantity);
 
   /// Price breakdown shared by every screen. Set-of-4 orders store the
   /// discounted unit price, so the regular price is recovered from it.
-  TirePriceQuote get quote => TirePriceQuote.compute(
-        unitListPrice: isSetOfFour ? unitPrice / (1 - TirePriceQuote.setOfFourDiscountRate) : unitPrice,
-        tireCount: totalTiresCount,
-        isSetOfFour: isSetOfFour,
-        serviceFee: serviceFee,
+  TirePriceQuote get quote {
+    if (isOpenChat) {
+      return TirePriceQuote.compute(
+        unitListPrice: 0,
+        tireCount: 0,
+        isSetOfFour: false,
+        serviceFee: 0,
       );
+    }
+    return TirePriceQuote.compute(
+      unitListPrice: isSetOfFour ? unitPrice / (1 - TirePriceQuote.setOfFourDiscountRate) : unitPrice,
+      tireCount: totalTiresCount,
+      isSetOfFour: isSetOfFour,
+      serviceFee: serviceFee,
+    );
+  }
 
   double get tiresSubtotal => quote.discountedSubtotal;
   double get totalPrice => quote.total;
@@ -322,6 +356,7 @@ class TireInquiry {
   }
 
   String get orderId {
+    if (isOpenChat) return id;
     if (id.startsWith('INQ-')) {
       return id.replaceFirst('INQ-', 'ORD-');
     }
@@ -331,8 +366,13 @@ class TireInquiry {
     return id;
   }
 
-  /// First chat message: order summary and customer note.
+  /// First chat message: order summary or open chat question.
   String get startingInquiryMessageText {
+    if (isOpenChat) {
+      return notes.trim().isNotEmpty
+          ? notes.trim()
+          : 'Hello! I have a question for ${Shop.name}.';
+    }
     final buffer = StringBuffer();
     buffer.writeln('Treadly Order Details:');
     buffer.writeln('• Order ID: $orderId');
@@ -400,6 +440,7 @@ class TireInquiry {
 
   TireInquiry copyWith({
     String? id,
+    InquiryType? threadType,
     String? userId,
     String? customerName,
     String? customerPhone,
@@ -425,6 +466,7 @@ class TireInquiry {
   }) {
     return TireInquiry(
       id: id ?? this.id,
+      threadType: threadType ?? this.threadType,
       userId: userId ?? this.userId,
       customerName: customerName ?? this.customerName,
       customerPhone: customerPhone ?? this.customerPhone,
@@ -453,6 +495,7 @@ class TireInquiry {
   Map<String, dynamic> toJson() => {
         'id': id,
         'order_id': orderId,
+        'thread_type': threadType.value,
         'user_id': userId,
         'customer_name': customerName,
         'customer_phone': customerPhone,
@@ -489,9 +532,14 @@ class TireInquiry {
     final rawId = json['id'] as String? ?? '';
     final rawOrderId = json['order_id'] as String?;
     final resolvedId = (rawOrderId != null && rawOrderId.isNotEmpty) ? rawOrderId : rawId;
+    final rawType = json['thread_type'] as String?;
+    final resolvedType = (rawType != null && rawType.isNotEmpty)
+        ? InquiryTypeX.fromString(rawType)
+        : (resolvedId.startsWith('CHAT-') ? InquiryType.openChat : InquiryType.order);
 
     return TireInquiry(
       id: resolvedId,
+      threadType: resolvedType,
       userId: json['user_id'] as String? ?? 'guest',
       customerName: json['customer_name'] as String? ?? 'Driver',
       customerPhone: json['customer_phone'] as String? ?? '',
@@ -503,7 +551,8 @@ class TireInquiry {
       unitPrice: (json['unit_price'] as num?)?.toDouble() ?? 0.0,
       quantity: (json['quantity'] as num?)?.toInt() ?? 1,
       isSetOfFour: json['is_set_of_four'] as bool? ?? false,
-      serviceFee: (json['service_fee'] as num?)?.toDouble() ?? 150.0,
+      serviceFee: (json['service_fee'] as num?)?.toDouble() ??
+          (resolvedType == InquiryType.openChat ? 0.0 : 150.0),
       branchName: json['branch_name'] as String? ?? Shop.name,
       notes: json['notes'] as String? ?? '',
       status: InquiryStatusX.fromString(json['status'] as String?),

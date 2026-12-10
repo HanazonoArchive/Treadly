@@ -9,6 +9,7 @@ import '../../controllers/inquiry/inquiry_controller.dart';
 import '../../core/app_theme.dart';
 import '../../models/inquiry.dart';
 import '../../models/tire.dart';
+import '../../widgets/common/report_user_dialog.dart';
 import '../inquiry_chat_view.dart';
 import '../../core/toast.dart';
 
@@ -23,10 +24,13 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   String _selectedInquiryFilter = 'All';
+  String _selectedChatFilter = 'All';
   String _orderQuery = '';
+  String _chatQuery = '';
   String _inventoryQuery = '';
   String _inventoryFilter = 'All';
   final TextEditingController _orderSearchCtrl = TextEditingController();
+  final TextEditingController _chatSearchCtrl = TextEditingController();
   final TextEditingController _inventorySearchCtrl = TextEditingController();
   String _analyticsTimeframe = 'All Time';
   String _topTiresSortBy = 'units';
@@ -39,6 +43,13 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
     'Installed',
   ];
 
+  static const List<String> _chatFilters = [
+    'All',
+    'Open Chats',
+    'Order Chats',
+    'Resolved',
+  ];
+
   static const List<String> _timeframeOptions = [
     'All Time',
     'This Month',
@@ -49,7 +60,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     _tabController.addListener(() {
       if (mounted) {
         setState(() {});
@@ -61,6 +72,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
   void dispose() {
     _tabController.dispose();
     _orderSearchCtrl.dispose();
+    _chatSearchCtrl.dispose();
     _inventorySearchCtrl.dispose();
     super.dispose();
   }
@@ -83,6 +95,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                 controller: _tabController,
                 children: [
                   _buildLiveInquiriesTab(context, inquiryCtrl),
+                  _buildChatsTab(context, inquiryCtrl),
                   _buildQuickInventoryTab(context),
                   _buildAnalyticsTab(context, inquiryCtrl),
                 ],
@@ -540,6 +553,19 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                 ),
               ),
               _buildStatusPill(inq.status.label, _statusColor(inq.status)),
+              const SizedBox(width: 4),
+              InkWell(
+                onTap: () => showReportUserDialog(context, inquiry: inq),
+                borderRadius: BorderRadius.circular(14),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(
+                    LucideIcons.flag,
+                    size: 15,
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 4),
@@ -754,6 +780,237 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
     if (!ok) return;
     await controller.updateInquiryStatus(inq.id, InquiryStatus.completed);
     showToast('#${inq.orderId} marked as installed');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Chats tab (Open Chats & Order Conversations)
+  // ---------------------------------------------------------------------------
+
+  bool _matchesChatFilter(TireInquiry chat, String filter) {
+    if (filter == 'Open Chats') return chat.isOpenChat;
+    if (filter == 'Order Chats') return !chat.isOpenChat;
+    if (filter == 'Resolved') return chat.status == InquiryStatus.completed;
+    return true;
+  }
+
+  bool _matchesChatSearch(TireInquiry chat) {
+    final q = _chatQuery.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return chat.id.toLowerCase().contains(q) ||
+        chat.customerName.toLowerCase().contains(q) ||
+        chat.openChatTopic.toLowerCase().contains(q) ||
+        chat.tireBrand.toLowerCase().contains(q) ||
+        chat.tireModel.toLowerCase().contains(q) ||
+        chat.notes.toLowerCase().contains(q);
+  }
+
+  Widget _buildChatsTab(BuildContext context, InquiryController inquiryCtrl) {
+    return Obx(() {
+      final all = inquiryCtrl.staffAllChats.toList()
+        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      final visible = all
+          .where((c) => _matchesChatFilter(c, _selectedChatFilter) && _matchesChatSearch(c))
+          .toList();
+
+      Widget body;
+      if (all.isEmpty) {
+        body = _buildEmptyState(
+          icon: LucideIcons.messageSquare,
+          title: 'No customer chats yet',
+          message: 'Open questions and order chats from customers will appear here.',
+        );
+      } else if (visible.isEmpty) {
+        body = _buildEmptyState(
+          icon: Icons.search_off,
+          title: 'No matching chats',
+          message: 'Try clearing the search query or switching the chat filter.',
+          actionLabel: 'Show all chats',
+          onAction: () => setState(() {
+            _selectedChatFilter = 'All';
+            _chatSearchCtrl.clear();
+            _chatQuery = '';
+          }),
+        );
+      } else {
+        body = ListView.separated(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          itemCount: visible.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (ctx, index) => _buildStaffChatCard(ctx, visible[index], inquiryCtrl),
+        );
+      }
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSearchField(
+            controller: _chatSearchCtrl,
+            hint: 'Search customer, topic or #CHAT-...',
+            onChanged: (value) => setState(() => _chatQuery = value),
+          ),
+          _buildChipRow([
+            for (final filter in _chatFilters)
+              _buildCountChip(
+                label: filter,
+                count: all.where((c) => _matchesChatFilter(c, filter)).length,
+                selected: _selectedChatFilter == filter,
+                onTap: () => setState(() => _selectedChatFilter = filter),
+              ),
+          ]),
+          Expanded(child: body),
+        ],
+      );
+    });
+  }
+
+  Widget _buildStaffChatCard(
+    BuildContext context,
+    TireInquiry chat,
+    InquiryController controller,
+  ) {
+    final unread = chat.isClosed ? 0 : chat.unreadCountForStaff;
+    final hasUnread = !chat.isClosed && chat.hasStaffUnread;
+    final latest = chat.latestMessage;
+    final snippet = latest != null
+        ? latest.text.replaceAll('\n', ' ').trim()
+        : chat.notes;
+
+    final Color badgeColor = chat.isOpenChat
+        ? (chat.status == InquiryStatus.completed
+            ? AppTheme.statusCompleted
+            : AppTheme.accentOrange)
+        : _statusColor(chat.status);
+    final String badgeText = chat.isOpenChat
+        ? (chat.status == InquiryStatus.completed ? 'Resolved' : 'Open Chat')
+        : chat.status.label;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceDark,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: hasUnread
+              ? AppTheme.accentOrange.withValues(alpha: 0.6)
+              : AppTheme.borderDark,
+          width: hasUnread ? 1.4 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                chat.isOpenChat ? LucideIcons.messageCircle : LucideIcons.package,
+                size: 15,
+                color: chat.isOpenChat ? AppTheme.accentOrange : AppTheme.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '#${chat.orderId}',
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppTheme.textPrimary,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _timeAgo(chat.updatedAt),
+                  style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                ),
+              ),
+              _buildStatusPill(badgeText, badgeColor),
+              const SizedBox(width: 4),
+              InkWell(
+                onTap: () => showReportUserDialog(context, inquiry: chat),
+                borderRadius: BorderRadius.circular(14),
+                child: const Padding(
+                  padding: EdgeInsets.all(4),
+                  child: Icon(
+                    LucideIcons.flag,
+                    size: 15,
+                    color: AppTheme.textMuted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Icon(Icons.person_outline, size: 15, color: AppTheme.textSecondary),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  chat.isOpenChat
+                      ? '${chat.customerName} · ${chat.openChatTopic}'
+                      : '${chat.customerName} · ${chat.tireBrand} ${chat.tireModel}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (snippet.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppTheme.inputBg,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                snippet,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              if (chat.isOpenChat && chat.status != InquiryStatus.completed)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTheme.statusCompleted,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                  ),
+                  onPressed: () {
+                    controller.updateInquiryStatus(chat.id, InquiryStatus.completed);
+                    showToast('#${chat.id} marked as resolved');
+                  },
+                  child: const Text(
+                    'Resolve',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              const Spacer(),
+              hasUnread
+                  ? ElevatedButton(
+                      style: _primaryButtonStyle,
+                      onPressed: () => Get.to(() => InquiryChatView(inquiryId: chat.id)),
+                      child: Text(unread > 0 ? 'Reply ($unread new)' : 'Reply'),
+                    )
+                  : OutlinedButton(
+                      style: _secondaryButtonStyle,
+                      onPressed: () => Get.to(() => InquiryChatView(inquiryId: chat.id)),
+                      child: const Text('Open Chat'),
+                    ),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -1146,7 +1403,7 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                         ),
                       ),
                       Text(
-                        '${inquiryCtrl.conversionRate.toStringAsFixed(1)}%',
+                        '${inquiryCtrl.getConversionRateInRange(timeframe: _analyticsTimeframe).toStringAsFixed(1)}%',
                         style: const TextStyle(
                           color: AppTheme.textPrimary,
                           fontWeight: FontWeight.bold,
@@ -1467,109 +1724,478 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
   }
 
   void _showExportSheet(BuildContext context, InquiryController inquiryCtrl) {
-    showModalBottomSheet(
+    final now = DateTime.now();
+    String exportMode = 'All Time';
+    DateTime selectedDay = DateTime(now.year, now.month, now.day);
+    int selectedYear = now.year;
+    int selectedMonth = now.month;
+    DateTime rangeStart = DateTime(now.year, now.month, 1);
+    DateTime rangeEnd = DateTime(now.year, now.month, now.day);
+
+    if (_analyticsTimeframe == 'Today') {
+      exportMode = 'By Day';
+    } else if (_analyticsTimeframe == 'This Month') {
+      exportMode = 'By Month';
+    } else if (_analyticsTimeframe == 'This Week') {
+      exportMode = 'Date Range';
+      final monday = now.subtract(Duration(days: now.weekday - 1));
+      rangeStart = DateTime(monday.year, monday.month, monday.day);
+      rangeEnd = DateTime(now.year, now.month, now.day);
+    }
+
+    const monthNames = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    const fullMonthNames = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
+    ];
+
+    String fmtShortDate(DateTime d) => '${monthNames[d.month - 1]} ${d.day}, ${d.year}';
+
+    showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: AppTheme.surfaceDark,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            DateTime? startDate;
+            DateTime? endDate;
+            String rangeLabel = 'All Time';
+
+            if (exportMode == 'By Day') {
+              startDate = selectedDay;
+              endDate = selectedDay;
+              rangeLabel = 'Day: ${fmtShortDate(selectedDay)}';
+            } else if (exportMode == 'By Month') {
+              startDate = DateTime(selectedYear, selectedMonth, 1);
+              endDate = DateTime(selectedYear, selectedMonth + 1, 0);
+              rangeLabel = 'Month: ${fullMonthNames[selectedMonth - 1]} $selectedYear';
+            } else if (exportMode == 'Date Range') {
+              startDate = rangeStart;
+              endDate = rangeEnd;
+              rangeLabel = '${fmtShortDate(rangeStart)} - ${fmtShortDate(rangeEnd)}';
+            }
+
+            final periodOrders = inquiryCtrl.getInquiriesInRange(
+              timeframe: 'All Time',
+              startDate: startDate,
+              endDate: endDate,
+            );
+            final periodInstalled = inquiryCtrl.getCompletedCountInRange(
+              timeframe: 'All Time',
+              startDate: startDate,
+              endDate: endDate,
+            );
+            final periodRevenue = inquiryCtrl.getRevenueInRange(
+              timeframe: 'All Time',
+              startDate: startDate,
+              endDate: endDate,
+            );
+
+            Future<void> pickDay() async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: selectedDay,
+                firstDate: DateTime(2023),
+                lastDate: DateTime(now.year + 2, 12, 31),
+              );
+              if (picked != null) {
+                setModalState(() => selectedDay = picked);
+              }
+            }
+
+            Future<void> pickRangeStart() async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: rangeStart,
+                firstDate: DateTime(2023),
+                lastDate: DateTime(now.year + 2, 12, 31),
+              );
+              if (picked != null) {
+                setModalState(() {
+                  rangeStart = picked;
+                  if (rangeEnd.isBefore(rangeStart)) {
+                    rangeEnd = rangeStart;
+                  }
+                });
+              }
+            }
+
+            Future<void> pickRangeEnd() async {
+              final picked = await showDatePicker(
+                context: context,
+                initialDate: rangeEnd.isBefore(rangeStart) ? rangeStart : rangeEnd,
+                firstDate: rangeStart,
+                lastDate: DateTime(now.year + 2, 12, 31),
+              );
+              if (picked != null) {
+                setModalState(() => rangeEnd = picked);
+              }
+            }
+
+            return SafeArea(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  18,
+                  20,
+                  MediaQuery.of(context).viewInsets.bottom + 20,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Export Sales Report',
+                          style: TextStyle(
+                            fontFamily: 'Poppins',
+                            color: AppTheme.textPrimary,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(
+                            LucideIcons.x,
+                            color: Color(0xFF94A3B8),
+                            size: 20,
+                          ),
+                          onPressed: () => Navigator.of(ctx).pop(),
+                        ),
+                      ],
+                    ),
                     const Text(
-                      'Export Workshop Data',
-                      style: TextStyle(
-                        fontFamily: 'Poppins',
-                        color: AppTheme.textPrimary,
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                      'Select a day, month, or custom date range to export.',
+                      style: TextStyle(color: AppTheme.textSecondary, fontSize: 12.5),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Mode selector chips
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: ['All Time', 'By Day', 'By Month', 'Date Range'].map((mode) {
+                        final isSelected = exportMode == mode;
+                        return ChoiceChip(
+                          label: Text(
+                            mode,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                              color: isSelected ? Colors.white : AppTheme.textPrimary,
+                            ),
+                          ),
+                          selected: isSelected,
+                          selectedColor: AppTheme.accentOrange,
+                          backgroundColor: AppTheme.inputBg,
+                          side: BorderSide(
+                            color: isSelected ? AppTheme.accentOrange : AppTheme.borderDark,
+                          ),
+                          onSelected: (_) => setModalState(() => exportMode = mode),
+                        );
+                      }).toList(),
+                    ),
+
+                    if (exportMode == 'By Day') ...[
+                      const SizedBox(height: 14),
+                      InkWell(
+                        onTap: pickDay,
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: AppTheme.inputBg,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppTheme.borderDark),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(LucideIcons.calendar, size: 17, color: AppTheme.accentOrange),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  'Selected Day: ${fmtShortDate(selectedDay)}',
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppTheme.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              const Text(
+                                'Change',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.accentOrange,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ] else if (exportMode == 'By Month') ...[
+                      const SizedBox(height: 14),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Select Month',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                icon: const Icon(LucideIcons.chevronLeft, size: 18),
+                                color: AppTheme.textPrimary,
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => setModalState(() => selectedYear--),
+                              ),
+                              Text(
+                                '$selectedYear',
+                                style: const TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppTheme.textPrimary,
+                                ),
+                              ),
+                              IconButton(
+                                icon: const Icon(LucideIcons.chevronRight, size: 18),
+                                color: AppTheme.textPrimary,
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => setModalState(() => selectedYear++),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: List.generate(12, (idx) {
+                          final monthNum = idx + 1;
+                          final isSelected = selectedMonth == monthNum;
+                          return InkWell(
+                            onTap: () => setModalState(() => selectedMonth = monthNum),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              width: 58,
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              decoration: BoxDecoration(
+                                color: isSelected ? AppTheme.accentOrange : AppTheme.inputBg,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: isSelected ? AppTheme.accentOrange : AppTheme.borderDark,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                monthNames[idx],
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                                  color: isSelected ? Colors.white : AppTheme.textPrimary,
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                    ] else if (exportMode == 'Date Range') ...[
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: pickRangeStart,
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.inputBg,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: AppTheme.borderDark),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'FROM',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.textMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      fmtShortDate(rangeStart),
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppTheme.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: InkWell(
+                              onTap: pickRangeEnd,
+                              borderRadius: BorderRadius.circular(10),
+                              child: Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.inputBg,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(color: AppTheme.borderDark),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'TO',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppTheme.textMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      fmtShortDate(rangeEnd),
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: AppTheme.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: AppTheme.accentOrange.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppTheme.accentOrange.withValues(alpha: 0.25)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            rangeLabel,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppTheme.accentOrange,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${periodOrders.length} orders · $periodInstalled installed · ₱${_formatAmount(periodRevenue)} revenue',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    IconButton(
-                      icon: const Icon(
-                        LucideIcons.x,
-                        color: Color(0xFF94A3B8),
-                        size: 20,
+
+                    const SizedBox(height: 14),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(
+                        LucideIcons.fileSpreadsheet,
+                        color: AppTheme.accentOrange,
                       ),
-                      onPressed: () => Navigator.of(ctx).pop(),
+                      title: const Text(
+                        'Copy CSV Dataset',
+                        style: TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'Full transactional dataset with KPIs & tire sales formatted for Excel or Google Sheets',
+                        style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                      ),
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        final csv = inquiryCtrl.generateCsvExport(
+                          timeframe: 'All Time',
+                          startDate: startDate,
+                          endDate: endDate,
+                          rangeLabel: rangeLabel,
+                        );
+                        Clipboard.setData(ClipboardData(text: csv));
+                        showToast('CSV report copied ($rangeLabel)');
+                      },
+                    ),
+                    const Divider(color: AppTheme.borderDark, height: 20),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(
+                        LucideIcons.fileText,
+                        color: AppTheme.textSecondary,
+                      ),
+                      title: const Text(
+                        'Copy Executive Summary',
+                        style: TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      subtitle: const Text(
+                        'Human-readable overview ready for email, messaging, or store reviews',
+                        style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                      ),
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        final summary = inquiryCtrl.generateExecutiveTextSummary(
+                          timeframe: 'All Time',
+                          startDate: startDate,
+                          endDate: endDate,
+                          rangeLabel: rangeLabel,
+                        );
+                        Clipboard.setData(ClipboardData(text: summary));
+                        showToast('Summary copied ($rangeLabel)');
+                      },
                     ),
                   ],
                 ),
-                Text(
-                  'Time Horizon: $_analyticsTimeframe',
-                  style: const TextStyle(
-                    color: AppTheme.textSecondary,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    LucideIcons.fileSpreadsheet,
-                    color: AppTheme.accentOrange,
-                  ),
-                  title: const Text(
-                    'Copy CSV Dataset',
-                    style: TextStyle(
-                      color: AppTheme.textPrimary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                  subtitle: const Text(
-                    'Full transactional dataset with KPIs & tire sales formatted for Excel or Google Sheets',
-                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-                  ),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    final csv = inquiryCtrl.generateCsvExport(
-                      timeframe: _analyticsTimeframe,
-                    );
-                    Clipboard.setData(ClipboardData(text: csv));
-                    showToast('CSV copied to clipboard');
-                  },
-                ),
-                const Divider(color: AppTheme.borderDark, height: 20),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(
-                    LucideIcons.fileText,
-                    color: AppTheme.textSecondary,
-                  ),
-                  title: const Text(
-                    'Copy Executive Summary',
-                    style: TextStyle(
-                      color: AppTheme.textPrimary,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
-                  ),
-                  subtitle: const Text(
-                    'Human-readable overview ready for email, messaging, or store reviews',
-                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
-                  ),
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    final summary = inquiryCtrl.generateExecutiveTextSummary(
-                      timeframe: _analyticsTimeframe,
-                    );
-                    Clipboard.setData(ClipboardData(text: summary));
-                    showToast('Summary copied to clipboard');
-                  },
-                ),
-                const SizedBox(height: 10),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
@@ -1641,16 +2267,24 @@ class _ShopDashboardViewState extends State<ShopDashboardView>
                   index: 0,
                   icon: LucideIcons.inbox,
                   label: 'Orders',
-                  badgeCount: inquiryCtrl.unreadCustomerMessagesCount,
+                  badgeCount: inquiryCtrl.unreadOrderMessagesCount,
+                ),
+              ),
+              Obx(
+                () => _buildBottomNavItem(
+                  index: 1,
+                  icon: LucideIcons.messageSquare,
+                  label: 'Chats',
+                  badgeCount: inquiryCtrl.unreadOpenChatMessagesCount,
                 ),
               ),
               _buildBottomNavItem(
-                index: 1,
+                index: 2,
                 icon: LucideIcons.package,
                 label: 'Inventory',
               ),
               _buildBottomNavItem(
-                index: 2,
+                index: 3,
                 icon: LucideIcons.barChart2,
                 label: 'Analytics',
               ),

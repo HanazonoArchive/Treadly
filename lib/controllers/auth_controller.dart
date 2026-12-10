@@ -17,10 +17,28 @@ class AuthController extends GetxController {
   final RxString userEmail = ''.obs;
   final RxString userId = ''.obs;
   final RxString avatarUrl = ''.obs;
+  final RxString userRole = 'customer'.obs;
+  final RxString accountStatus = 'active'.obs;
   final RxBool isLoading = false.obs;
   int _profileEditRevision = 0;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _userStatusSub;
 
-  bool get isStaff => userEmail.value.trim().toLowerCase().endsWith('@treadly.com');
+  static bool isAdminEmail(String email) =>
+      email.trim().toLowerCase() == 'admin@treadly.com';
+
+  static bool isStaffEmail(String email) {
+    final clean = email.trim().toLowerCase();
+    return clean.endsWith('@treadly.com') && !isAdminEmail(clean);
+  }
+
+  bool get isAdmin =>
+      userRole.value.trim().toLowerCase() == 'admin' ||
+      isAdminEmail(userEmail.value);
+
+  bool get isStaff =>
+      !isAdmin &&
+      (userRole.value.trim().toLowerCase() == 'staff' ||
+          isStaffEmail(userEmail.value));
 
   @override
   void onInit() {
@@ -35,19 +53,28 @@ class AuthController extends GetxController {
       final savedEmail = prefs.getString('auth_user_email');
       final savedName = prefs.getString('auth_display_name');
       final savedAvatar = prefs.getString('auth_avatar_url');
+      final savedRole = prefs.getString('auth_user_role');
 
       if (savedUid != null && savedUid.isNotEmpty) {
         final rev = _profileEditRevision;
+        final email = savedEmail ?? '';
+        final fallbackRole = isAdminEmail(email)
+            ? 'admin'
+            : (isStaffEmail(email) ? 'staff' : 'customer');
         _setAuthenticatedUserDirect(
           newUserId: savedUid,
-          email: savedEmail ?? '',
+          email: email,
           name: (savedName != null && savedName.trim().isNotEmpty)
               ? savedName.trim()
-              : _fallbackNameFromEmail(savedEmail ?? ''),
+              : _fallbackNameFromEmail(email),
           avatar: savedAvatar ?? '',
+          role: (savedRole != null && savedRole.trim().isNotEmpty)
+              ? savedRole.trim().toLowerCase()
+              : fallbackRole,
+          status: 'active',
           persist: false,
         );
-        await _verifyRestoredSession(savedEmail ?? '', savedUid, rev);
+        await _verifyRestoredSession(email, savedUid, rev);
       }
     } catch (e) {
       debugPrint('[AuthController] SharedPreferences restore note: $e');
@@ -79,16 +106,29 @@ class AuthController extends GetxController {
         return;
       }
 
-      // Refresh latest name and avatar from Firestore without overwriting
-      // newer local edits made while restoring.
+      // Refresh latest profile & enforce block/termination status from Firestore.
       final profile = await _loadOrCreateProfile(authEmail, user.uid);
+      if (profile.status == 'blocked' || profile.status == 'terminated') {
+        await signOut(silent: true);
+        showToast(_blockedMessage(profile.status, profile.statusReason));
+        return;
+      }
       if (_profileEditRevision != editRev || userId.value.isEmpty) return;
 
       final resolvedUid = profile.uid.isNotEmpty ? profile.uid : savedUid;
       userId.value = resolvedUid;
       displayName.value = profile.name;
       avatarUrl.value = profile.avatar;
-      await _persistSession(resolvedUid, authEmail, profile.name, profile.avatar);
+      userRole.value = profile.role;
+      accountStatus.value = profile.status;
+      await _persistSession(
+        resolvedUid,
+        authEmail,
+        profile.name,
+        profile.avatar,
+        role: profile.role,
+      );
+      _startUserStatusListener(resolvedUid);
       await _syncStaffNameCacheIfNeeded(profile.name);
     } catch (e) {
       debugPrint('[AuthController] Session verification note: $e');
@@ -100,16 +140,20 @@ class AuthController extends GetxController {
     required String email,
     required String name,
     required String avatar,
+    String role = 'customer',
+    String status = 'active',
     bool persist = true,
   }) {
     userEmail.value = email;
     displayName.value = name;
     avatarUrl.value = avatar;
+    userRole.value = role;
+    accountStatus.value = status;
     userId.value = newUserId;
     isGuest.value = false;
 
     if (persist) {
-      _persistSession(newUserId, email, name, avatar);
+      _persistSession(newUserId, email, name, avatar, role: role);
     }
 
     if (Get.isRegistered<SyncController>()) {
@@ -251,13 +295,20 @@ class AuthController extends GetxController {
     }
   }
 
-  Future<void> _persistSession(String uid, String email, String name, String avatar) async {
+  Future<void> _persistSession(
+    String uid,
+    String email,
+    String name,
+    String avatar, {
+    String role = 'customer',
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('auth_user_id', uid);
       await prefs.setString('auth_user_email', email);
       await prefs.setString('auth_display_name', name);
       await prefs.setString('auth_avatar_url', avatar);
+      await prefs.setString('auth_user_role', role);
     } catch (_) {}
   }
 
@@ -268,7 +319,52 @@ class AuthController extends GetxController {
       await prefs.remove('auth_user_email');
       await prefs.remove('auth_display_name');
       await prefs.remove('auth_avatar_url');
+      await prefs.remove('auth_user_role');
     } catch (_) {}
+  }
+
+  String _blockedMessage(String status, String reason) {
+    final cleanReason = reason.trim();
+    final suffix = cleanReason.isNotEmpty ? ' Reason: $cleanReason' : '';
+    if (status == 'terminated') {
+      return 'Your account has been terminated by an administrator.$suffix';
+    }
+    return 'Your account has been blocked by an administrator.$suffix';
+  }
+
+  void _startUserStatusListener(String uid) {
+    _userStatusSub?.cancel();
+    if (uid.isEmpty || isAdmin) return;
+    try {
+      _userStatusSub = FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .snapshots()
+          .listen(
+        (doc) async {
+          if (!doc.exists || isGuest.value || isAdmin) return;
+          final data = doc.data() ?? <String, dynamic>{};
+          final status = (data['status'] as String? ?? 'active').trim().toLowerCase();
+          final reason = (data['status_reason'] as String? ?? '').trim();
+          final role = (data['role'] as String? ?? '').trim().toLowerCase();
+          if (role.isNotEmpty && role != userRole.value) {
+            userRole.value = role;
+          }
+          if (status == 'blocked' || status == 'terminated') {
+            _userStatusSub?.cancel();
+            _userStatusSub = null;
+            await signOut(silent: true);
+            Get.until((route) => route.isFirst);
+            showToast(_blockedMessage(status, reason));
+          }
+        },
+        onError: (e) {
+          debugPrint('[AuthController] Status listener note: $e');
+        },
+      );
+    } catch (e) {
+      debugPrint('[AuthController] Status listener init note: $e');
+    }
   }
 
   /// Signs in with Firebase Authentication
@@ -283,14 +379,31 @@ class AuthController extends GetxController {
       );
       final profile = await _loadOrCreateProfile(cleanEmail, credential.user!.uid);
 
+      if (profile.status == 'blocked' || profile.status == 'terminated') {
+        await fb.FirebaseAuth.instance.signOut();
+        await _clearPersistedSession();
+        isLoading.value = false;
+        showToast(_blockedMessage(profile.status, profile.statusReason));
+        return false;
+      }
+
       _setAuthenticatedUserDirect(
         newUserId: profile.uid,
         email: cleanEmail,
         name: profile.name,
         avatar: profile.avatar,
+        role: profile.role,
+        status: profile.status,
         persist: false,
       );
-      await _persistSession(profile.uid, cleanEmail, profile.name, profile.avatar);
+      await _persistSession(
+        profile.uid,
+        cleanEmail,
+        profile.name,
+        profile.avatar,
+        role: profile.role,
+      );
+      _startUserStatusListener(profile.uid);
       await _syncStaffNameCacheIfNeeded(profile.name);
 
       isLoading.value = false;
@@ -313,7 +426,7 @@ class AuthController extends GetxController {
     final cleanEmail = email.trim().toLowerCase();
 
     if (cleanEmail.endsWith('@treadly.com')) {
-      showToast('Staff accounts are created by the shop administrator. Please sign in instead.');
+      showToast('Staff and admin accounts are created by the administrator. Please sign in instead.');
       return false;
     }
 
@@ -325,14 +438,31 @@ class AuthController extends GetxController {
       );
       final profile = await _loadOrCreateProfile(cleanEmail, credential.user!.uid);
 
+      if (profile.status == 'blocked' || profile.status == 'terminated') {
+        await fb.FirebaseAuth.instance.signOut();
+        await _clearPersistedSession();
+        isLoading.value = false;
+        showToast(_blockedMessage(profile.status, profile.statusReason));
+        return false;
+      }
+
       _setAuthenticatedUserDirect(
         newUserId: profile.uid,
         email: cleanEmail,
         name: profile.name,
         avatar: profile.avatar,
+        role: profile.role,
+        status: profile.status,
         persist: false,
       );
-      await _persistSession(profile.uid, cleanEmail, profile.name, profile.avatar);
+      await _persistSession(
+        profile.uid,
+        cleanEmail,
+        profile.name,
+        profile.avatar,
+        role: profile.role,
+      );
+      _startUserStatusListener(profile.uid);
 
       isLoading.value = false;
       showToast('Welcome to Treadly, ${displayName.value}!');
@@ -349,7 +479,14 @@ class AuthController extends GetxController {
     }
   }
 
-  Future<({String uid, String name, String avatar})> _loadOrCreateProfile(
+  Future<({
+    String uid,
+    String name,
+    String avatar,
+    String role,
+    String status,
+    String statusReason,
+  })> _loadOrCreateProfile(
     String cleanEmail,
     String authUid,
   ) async {
@@ -366,6 +503,9 @@ class AuthController extends GetxController {
     }
 
     final defaultName = _fallbackNameFromEmail(cleanEmail);
+    final defaultRole = isAdminEmail(cleanEmail)
+        ? 'admin'
+        : (isStaffEmail(cleanEmail) ? 'staff' : 'customer');
     final fbUser = fb.FirebaseAuth.instance.currentUser;
 
     if (docsById.isNotEmpty) {
@@ -380,6 +520,9 @@ class AuthController extends GetxController {
       // Prefer the richest/most recently updated name and avatar across any matching docs
       String bestName = '';
       String bestAvatar = '';
+      String resolvedRole = defaultRole;
+      String resolvedStatus = 'active';
+      String resolvedReason = '';
       int bestNameUpdatedMs = -1;
       int bestAvatarUpdatedMs = -1;
 
@@ -387,6 +530,23 @@ class AuthController extends GetxController {
         final data = doc.data() ?? <String, dynamic>{};
         final updatedAt = data['updated_at'];
         final tsMs = updatedAt is Timestamp ? updatedAt.millisecondsSinceEpoch : 0;
+
+        final candidateRole = (data['role'] as String? ?? '').trim().toLowerCase();
+        if (candidateRole == 'admin') {
+          resolvedRole = 'admin';
+        } else if (candidateRole == 'staff' && resolvedRole != 'admin') {
+          resolvedRole = 'staff';
+        }
+
+        final candidateStatus = (data['status'] as String? ?? 'active').trim().toLowerCase();
+        final candidateReason = (data['status_reason'] as String? ?? '').trim();
+        if (candidateStatus == 'terminated') {
+          resolvedStatus = 'terminated';
+          if (candidateReason.isNotEmpty) resolvedReason = candidateReason;
+        } else if (candidateStatus == 'blocked' && resolvedStatus != 'terminated') {
+          resolvedStatus = 'blocked';
+          if (candidateReason.isNotEmpty) resolvedReason = candidateReason;
+        }
 
         final candidateName = (data['name'] as String? ?? '').trim();
         final candidateAvatar = (data['avatar_url'] as String? ?? '').trim();
@@ -416,18 +576,29 @@ class AuthController extends GetxController {
         bestAvatar = (fbUser?.photoURL ?? '').trim();
       }
 
-      // Heal canonical and auth_uid link so future writes and queries always agree
-      try {
-        await users.doc(canonicalUid).set({
-          'user_id': canonicalUid,
-          'auth_uid': authUid,
-          'email': cleanEmail,
-          'name': bestName,
-          'avatar_url': bestAvatar,
-        }, SetOptions(merge: true));
-      } catch (_) {}
+      // Heal canonical and auth_uid link only for active accounts
+      if (resolvedStatus == 'active') {
+        try {
+          await users.doc(canonicalUid).set({
+            'user_id': canonicalUid,
+            'auth_uid': authUid,
+            'email': cleanEmail,
+            'name': bestName,
+            'avatar_url': bestAvatar,
+            'role': resolvedRole,
+            'status': 'active',
+          }, SetOptions(merge: true));
+        } catch (_) {}
+      }
 
-      return (uid: canonicalUid, name: bestName, avatar: bestAvatar);
+      return (
+        uid: canonicalUid,
+        name: bestName,
+        avatar: bestAvatar,
+        role: resolvedRole,
+        status: resolvedStatus,
+        statusReason: resolvedReason,
+      );
     }
 
     final initialName = (fbUser?.displayName ?? '').trim().isNotEmpty
@@ -440,9 +611,19 @@ class AuthController extends GetxController {
       'email': cleanEmail,
       'name': initialName,
       'avatar_url': initialAvatar,
+      'role': defaultRole,
+      'status': 'active',
+      'status_reason': '',
       'created_at': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
-    return (uid: authUid, name: initialName, avatar: initialAvatar);
+    return (
+      uid: authUid,
+      name: initialName,
+      avatar: initialAvatar,
+      role: defaultRole,
+      status: 'active',
+      statusReason: '',
+    );
   }
 
   String _authErrorMessage(String code) {
@@ -469,6 +650,8 @@ class AuthController extends GetxController {
   }
 
   Future<void> signOut({bool silent = false}) async {
+    _userStatusSub?.cancel();
+    _userStatusSub = null;
     try {
       await fb.FirebaseAuth.instance.signOut();
     } catch (e) {
@@ -481,6 +664,8 @@ class AuthController extends GetxController {
     userEmail.value = '';
     userId.value = '';
     avatarUrl.value = '';
+    userRole.value = 'customer';
+    accountStatus.value = 'active';
 
     if (Get.isRegistered<SyncController>()) {
       Get.find<SyncController>().resetLocalData();
@@ -493,5 +678,11 @@ class AuthController extends GetxController {
     if (silent) return;
 
     showToast('You are now browsing as Guest');
+  }
+
+  @override
+  void onClose() {
+    _userStatusSub?.cancel();
+    super.onClose();
   }
 }

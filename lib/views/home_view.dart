@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import '../controllers/auth_controller.dart';
 import '../controllers/navigation_controller.dart';
 import '../widgets/app_bottom_nav.dart';
+import 'admin/admin_dashboard_view.dart';
 import 'home_feed_view.dart';
 import 'inquiries_view.dart';
 import 'profile_view.dart';
@@ -27,8 +28,12 @@ class HomeView extends StatelessWidget {
     final auth = Get.find<AuthController>();
 
     return Obx(() {
-      // Staff (@treadly.com) get the Treadly Desk; everyone else gets the
-      // customer app.
+      // Admin (admin@treadly.com or role='admin') -> Admin Portal
+      // Staff (@treadly.com) -> Treadly Desk
+      // Everyone else -> Customer App
+      if (!auth.isGuest.value && auth.isAdmin) {
+        return const AdminDashboardView();
+      }
       if (!auth.isGuest.value && auth.isStaff) {
         return const ShopDashboardView();
       }

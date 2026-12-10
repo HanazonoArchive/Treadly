@@ -112,6 +112,7 @@ class _InquiriesViewState extends State<InquiriesView> {
                       final unreadCount = inquiryCtrl.getCategoryUnreadCount(
                         filter,
                         isStaff: isStaff,
+                        includeOpenChats: false,
                       );
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),

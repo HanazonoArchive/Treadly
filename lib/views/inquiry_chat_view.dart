@@ -6,6 +6,7 @@ import '../controllers/auth_controller.dart';
 import '../controllers/inquiry/inquiry_controller.dart';
 import '../core/app_theme.dart';
 import '../models/inquiry.dart';
+import '../widgets/common/report_user_dialog.dart';
 import 'inquiry_messenger_view.dart';
 import '../core/toast.dart';
 
@@ -69,6 +70,7 @@ class _InquiryChatViewState extends State<InquiryChatView> {
   }
 
   void _markRead() {
+    if (_isCurrentAdmin()) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final inquiryCtrl = Get.find<InquiryController>();
@@ -81,6 +83,15 @@ class _InquiryChatViewState extends State<InquiryChatView> {
     try {
       if (Get.isRegistered<AuthController>()) {
         return Get.find<AuthController>().isStaff;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  bool _isCurrentAdmin() {
+    try {
+      if (Get.isRegistered<AuthController>()) {
+        return Get.find<AuthController>().isAdmin;
       }
     } catch (_) {}
     return false;
@@ -131,6 +142,7 @@ class _InquiryChatViewState extends State<InquiryChatView> {
         : Get.put(InquiryController(), permanent: true);
 
     final isStaff = _isCurrentStaff();
+    final isAdmin = _isCurrentAdmin();
 
     return Scaffold(
       backgroundColor: AppTheme.bgDark,
@@ -156,8 +168,8 @@ class _InquiryChatViewState extends State<InquiryChatView> {
             );
           }
 
-          // Block staff from opening an order claimed by someone else.
-          if (isStaff) {
+          // Block staff from opening an order claimed by someone else (Admin bypasses for auditing).
+          if (isStaff && !isAdmin) {
             final auth = Get.isRegistered<AuthController>() ? Get.find<AuthController>() : null;
             final currentStaffId = auth?.userId.value.isNotEmpty == true ? auth!.userId.value : (auth?.userEmail.value ?? '');
             final currentStaffEmail = auth?.userEmail.value ?? '';
@@ -228,8 +240,10 @@ class _InquiryChatViewState extends State<InquiryChatView> {
             }
           }
 
-          // Mark messages read while the chat is open
-          _markRead();
+          // Mark messages read while the chat is open (not during Admin audit)
+          if (!isAdmin) {
+            _markRead();
+          }
 
           final messages = inq.effectiveMessages;
 
@@ -248,9 +262,9 @@ class _InquiryChatViewState extends State<InquiryChatView> {
               Column(
                 children: [
                   // Header
-                  _buildTopBar(context, inq, inquiryCtrl, isStaff),
+                  _buildTopBar(context, inq, inquiryCtrl, isStaff, isAdmin),
 
-                  // Product tag
+                  // Product / Open Chat tag
                   _buildProductSummaryCard(inq),
 
                   // Messages
@@ -263,14 +277,43 @@ class _InquiryChatViewState extends State<InquiryChatView> {
                             itemCount: messages.length,
                             itemBuilder: (context, index) {
                               final msg = messages[index];
-                              final isMe = isStaff ? msg.isStaff : !msg.isStaff;
+                              final isMe = isAdmin
+                                  ? msg.isStaff
+                                  : (isStaff ? msg.isStaff : !msg.isStaff);
                               return _buildMessageBubble(msg, inq, isMe: isMe);
                             },
                           ),
                   ),
 
-                  // Input bar
-                  _buildMessageInputBar(inquiryCtrl, inq),
+                  // Input bar (or read-only audit bar for Admin)
+                  if (isAdmin)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      decoration: const BoxDecoration(
+                        color: AppTheme.headerDark,
+                        border: Border(
+                          top: BorderSide(color: AppTheme.borderDark, width: 1.2),
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(LucideIcons.shield, size: 15, color: AppTheme.textSecondary),
+                          SizedBox(width: 8),
+                          Text(
+                            'Admin Audit View (Read-Only)',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    _buildMessageInputBar(inquiryCtrl, inq),
                 ],
               ),
               // Scroll-to-bottom button
@@ -315,7 +358,12 @@ class _InquiryChatViewState extends State<InquiryChatView> {
     TireInquiry inq,
     InquiryController controller,
     bool isStaff,
+    bool isAdmin,
   ) {
+    final headerTitle = inq.isOpenChat
+        ? inq.openChatTopic
+        : (inq.orderId.startsWith('#') ? inq.orderId : '#${inq.orderId}');
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: const BoxDecoration(
@@ -333,20 +381,34 @@ class _InquiryChatViewState extends State<InquiryChatView> {
           const SizedBox(width: 4),
           Expanded(
             child: Text(
-              inq.orderId.startsWith('#') ? inq.orderId : '#${inq.orderId}',
+              headerTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontFamily: 'Poppins',
                 color: AppTheme.textPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                letterSpacing: 0.5,
+                letterSpacing: 0.3,
               ),
             ),
           ),
-          // Staff: mark as installed
-          if (isStaff && inq.status != InquiryStatus.cancelled) ...[
+          if (isStaff && !isAdmin)
             IconButton(
-              tooltip: inq.status == InquiryStatus.completed ? 'Order Completed' : 'Complete Order',
+              tooltip: 'Report User',
+              icon: const Icon(
+                LucideIcons.flag,
+                color: AppTheme.statusCancelled,
+                size: 19,
+              ),
+              onPressed: () => showReportUserDialog(context, inquiry: inq),
+            ),
+          // Staff: mark as installed / resolved
+          if (isStaff && !isAdmin && inq.status != InquiryStatus.cancelled) ...[
+            IconButton(
+              tooltip: inq.isOpenChat
+                  ? (inq.status == InquiryStatus.completed ? 'Chat Resolved' : 'Resolve Chat')
+                  : (inq.status == InquiryStatus.completed ? 'Order Completed' : 'Complete Order'),
               icon: Icon(
                 inq.status == InquiryStatus.completed ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
                 color: const Color(0xFF10B981),
@@ -361,26 +423,52 @@ class _InquiryChatViewState extends State<InquiryChatView> {
               },
             ),
           ],
-          // Order details toggle
-          IconButton(
-            tooltip: 'Product Details',
-            icon: Icon(
-              _isProductDetailsExpanded ? LucideIcons.chevronUp : LucideIcons.info,
-              color: AppTheme.accentOrange,
-              size: 20,
+          // Order details toggle (orders only)
+          if (!inq.isOpenChat)
+            IconButton(
+              tooltip: 'Product Details',
+              icon: Icon(
+                _isProductDetailsExpanded ? LucideIcons.chevronUp : LucideIcons.info,
+                color: AppTheme.accentOrange,
+                size: 20,
+              ),
+              onPressed: () {
+                setState(() {
+                  _isProductDetailsExpanded = !_isProductDetailsExpanded;
+                });
+              },
             ),
-            onPressed: () {
-              setState(() {
-                _isProductDetailsExpanded = !_isProductDetailsExpanded;
-              });
-            },
-          ),
         ],
       ),
     );
   }
 
   Widget _buildProductSummaryCard(TireInquiry inq) {
+    if (inq.isOpenChat) {
+      return Container(
+        color: AppTheme.surfaceDark,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            const Icon(LucideIcons.messageCircle, size: 14, color: AppTheme.accentOrange),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Open Chat · #${inq.id} · ${inq.customerName}',
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     if (!_isProductDetailsExpanded) {
       return Container(
         color: AppTheme.surfaceDark,
@@ -682,9 +770,9 @@ class _InquiryChatViewState extends State<InquiryChatView> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Complete Inquiry?',
-                style: TextStyle(
+              Text(
+                inq.isOpenChat ? 'Resolve Chat?' : 'Complete Inquiry?',
+                style: const TextStyle(
                   fontFamily: 'Poppins',
                   color: AppTheme.textPrimary,
                   fontSize: 18,
@@ -693,7 +781,9 @@ class _InquiryChatViewState extends State<InquiryChatView> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Are you sure you want to mark inquiry #${inq.id} as completed? The customer will receive a completed update.',
+                inq.isOpenChat
+                    ? 'Mark #${inq.id} as resolved?'
+                    : 'Are you sure you want to mark inquiry #${inq.id} as completed? The customer will receive a completed update.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: Color(0xFF94A3B8),
@@ -776,9 +866,9 @@ class _InquiryChatViewState extends State<InquiryChatView> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Reopen Order?',
-                style: TextStyle(
+              Text(
+                inq.isOpenChat ? 'Reopen Chat?' : 'Reopen Order?',
+                style: const TextStyle(
                   fontFamily: 'Poppins',
                   color: AppTheme.textPrimary,
                   fontSize: 18,
@@ -787,7 +877,9 @@ class _InquiryChatViewState extends State<InquiryChatView> {
               ),
               const SizedBox(height: 12),
               Text(
-                '#${inq.orderId} is currently completed. Would you like to reopen this order to Confirmed state?',
+                inq.isOpenChat
+                    ? '#${inq.id} is currently resolved. Would you like to reopen this chat?'
+                    : '#${inq.orderId} is currently completed. Would you like to reopen this order to Confirmed state?',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: Color(0xFF94A3B8),
