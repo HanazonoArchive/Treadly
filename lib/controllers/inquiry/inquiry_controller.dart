@@ -509,6 +509,7 @@ class InquiryController extends GetxController {
 
   /// Re-subscribe to Firestore when the signed-in user changes.
   void onUserSessionChanged() {
+    fetchStaffDirectory();
     _startFirestoreInquiriesStream();
     refreshInquiries();
   }
@@ -523,16 +524,25 @@ class InquiryController extends GetxController {
     } catch (_) {}
   }
 
-  /// Loads staff display names from the users collection.
+  /// Loads staff display names from the users collection (staff/admin only).
   Future<void> fetchStaffDirectory() async {
     try {
-      final snapshot = await FirebaseFirestore.instance.collection('users').get();
+      if (!Get.isRegistered<AuthController>()) return;
+      final auth = Get.find<AuthController>();
+      if (auth.isGuest.value || (!auth.isStaff && !auth.isAdmin)) return;
+
+      final snapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .where('role', isEqualTo: 'staff')
+          .get();
       for (final doc in snapshot.docs) {
         final data = doc.data();
         final email = (data['email'] as String? ?? '').toLowerCase();
+        final role = (data['role'] as String? ?? '').trim().toLowerCase();
         final name = (data['name'] as String? ?? '').trim();
         final uid = (data['user_id'] as String? ?? doc.id).trim();
-        if (AuthController.isStaffEmail(email) && name.isNotEmpty) {
+        if ((role == 'staff' || AuthController.isStaffEmail(email)) &&
+            name.isNotEmpty) {
           if (uid.isNotEmpty) staffNames[uid] = name;
           if (email.isNotEmpty) staffNames[email] = name;
           if (name.toLowerCase() != 'staff') {
@@ -822,7 +832,7 @@ class InquiryController extends GetxController {
 
     inquiries.insert(0, newInquiry);
     await _persistLocalInquiries();
-    _syncInquiryToFirestore(newInquiry);
+    await _syncInquiryToFirestore(newInquiry);
 
     return newInquiry;
   }
@@ -893,12 +903,12 @@ class InquiryController extends GetxController {
 
     inquiries.insert(0, newChat);
     await _persistLocalInquiries();
-    _syncInquiryToFirestore(newChat);
+    await _syncInquiryToFirestore(newChat);
 
     return newChat;
   }
 
-  /// Records the payment and moves the order to Placed.
+  /// Records a simulated payment (or counter payment choice) and moves the order to Placed.
   Future<void> markOrderAsPaid(String inquiryId, {String paymentMethod = 'GCash'}) async {
     final idx = inquiries.indexWhere((i) => i.id == inquiryId);
     if (idx == -1) return;
@@ -906,28 +916,44 @@ class InquiryController extends GetxController {
     final existing = inquiries[idx];
     final updatedMessages = List<InquiryMessage>.from(existing.effectiveMessages);
     final formattedTotal = existing.formattedTotalPrice;
+    final isCounter = paymentMethod.toLowerCase().contains('counter');
+    final receiptText = isCounter
+        ? 'Counter Payment Selected: $formattedTotal to be paid at the workshop counter.\nOrder status is now Placed and queued for workshop confirmation.'
+        : 'Payment Confirmed (Simulated): $formattedTotal recorded via $paymentMethod.\nOrder status is now Placed and queued for workshop confirmation.';
     updatedMessages.add(
       InquiryMessage(
         id: 'MSG-${DateTime.now().millisecondsSinceEpoch}',
         senderId: existing.userId,
         senderName: existing.customerName,
         senderRole: 'customer',
-        text: 'Payment Received: $formattedTotal paid via $paymentMethod.\nOrder status is now Placed and queued for workshop confirmation.',
+        text: receiptText,
         timestamp: DateTime.now(),
         isRead: false,
       ),
     );
 
+    final now = DateTime.now();
     final updated = existing.copyWith(
       status: InquiryStatus.submitted, // Transition to Placed
       messages: updatedMessages,
-      updatedAt: DateTime.now(),
+      updatedAt: now,
     );
 
     inquiries[idx] = updated;
     inquiries.refresh();
     await _persistLocalInquiries();
-    _syncInquiryToFirestore(updated);
+    try {
+      await FirebaseFirestore.instance.collection('inquiries').doc(inquiryId).set(
+        {
+          'status': InquiryStatus.submitted.value,
+          'messages': updatedMessages.map((m) => m.toJson()).toList(),
+          'updated_at': now.toIso8601String(),
+        },
+        SetOptions(merge: true),
+      );
+    } catch (e) {
+      debugPrint('[InquiryController] Error recording payment in Firestore: $e');
+    }
   }
 
   // Chat
@@ -1024,16 +1050,19 @@ class InquiryController extends GetxController {
     await _persistLocalInquiries();
 
     try {
+      final payload = <String, dynamic>{
+        'messages': updatedMessages.map((m) => m.toJson()).toList(),
+        'is_customer_viewed': isStaffSender ? false : true,
+        'is_staff_viewed': isStaffSender ? true : false,
+        'updated_at': DateTime.now().toIso8601String(),
+      };
+      if (isStaffSender) {
+        payload['status'] = newStatus.value;
+        payload['assigned_staff_id'] = assignedId;
+        payload['assigned_staff_name'] = assignedName;
+      }
       await FirebaseFirestore.instance.collection('inquiries').doc(inquiryId).set(
-        {
-          'messages': updatedMessages.map((m) => m.toJson()).toList(),
-          'status': newStatus.value,
-          'assigned_staff_id': assignedId,
-          'assigned_staff_name': assignedName,
-          'is_customer_viewed': isStaffSender ? false : true,
-          'is_staff_viewed': isStaffSender ? true : false,
-          'updated_at': DateTime.now().toIso8601String(),
-        },
+        payload,
         SetOptions(merge: true),
       );
     } catch (e) {
@@ -1115,8 +1144,10 @@ class InquiryController extends GetxController {
 
       String? assignedId = inq.assignedStaffId;
       String? assignedName = inq.assignedStaffName;
+      bool isStaffActor = false;
       if (Get.isRegistered<AuthController>()) {
         final auth = Get.find<AuthController>();
+        isStaffActor = auth.isStaff || auth.isAdmin;
         if (auth.isStaff && (assignedId == null || assignedId.isEmpty)) {
           assignedId = auth.userId.value.isNotEmpty ? auth.userId.value : auth.userEmail.value;
           assignedName = auth.displayName.value;
@@ -1142,16 +1173,19 @@ class InquiryController extends GetxController {
       await _persistLocalInquiries();
 
       try {
+        final payload = <String, dynamic>{
+          'status': newStatus.value,
+          'messages': updatedMessages.map((m) => m.toJson()).toList(),
+          'is_customer_viewed': true,
+          'is_staff_viewed': true,
+          'updated_at': DateTime.now().toIso8601String(),
+        };
+        if (isStaffActor) {
+          payload['assigned_staff_id'] = assignedId;
+          payload['assigned_staff_name'] = assignedName;
+        }
         await FirebaseFirestore.instance.collection('inquiries').doc(inquiryId).set(
-          {
-            'status': newStatus.value,
-            'assigned_staff_id': assignedId,
-            'assigned_staff_name': assignedName,
-            'messages': updatedMessages.map((m) => m.toJson()).toList(),
-            'is_customer_viewed': true,
-            'is_staff_viewed': true,
-            'updated_at': DateTime.now().toIso8601String(),
-          },
+          payload,
           SetOptions(merge: true),
         );
       } catch (e) {
@@ -1234,9 +1268,11 @@ class InquiryController extends GetxController {
     }
 
     String currentStaffId = 'staff';
+    bool canSyncRepairsToFirestore = false;
     if (Get.isRegistered<AuthController>()) {
       final auth = Get.find<AuthController>();
       if (auth.isStaff) {
+        canSyncRepairsToFirestore = true;
         if (auth.displayName.value.isNotEmpty && auth.displayName.value.toLowerCase() != 'staff') {
           resolvedStaffName = auth.displayName.value.trim();
           activeStaffDisplayName.value = resolvedStaffName;
@@ -1298,7 +1334,13 @@ class InquiryController extends GetxController {
           assignedStaffName: assignedName,
         );
         inquiries[i] = repairedInquiry;
-        _syncInquiryToFirestore(repairedInquiry);
+        if (canSyncRepairsToFirestore &&
+            (assignedId == null ||
+                assignedId.isEmpty ||
+                assignedId == 'staff' ||
+                assignedId == currentStaffId)) {
+          _syncInquiryToFirestore(repairedInquiry);
+        }
       }
     }
 

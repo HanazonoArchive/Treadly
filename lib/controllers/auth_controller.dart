@@ -18,6 +18,7 @@ class AuthController extends GetxController {
   final RxString userId = ''.obs;
   final RxString avatarUrl = ''.obs;
   final RxString userRole = 'customer'.obs;
+  final RxBool hasTokenClaims = false.obs;
   final RxString accountStatus = 'active'.obs;
   final RxBool isLoading = false.obs;
   int _profileEditRevision = 0;
@@ -31,14 +32,40 @@ class AuthController extends GetxController {
     return clean.endsWith('@treadly.com') && !isAdminEmail(clean);
   }
 
-  bool get isAdmin =>
-      userRole.value.trim().toLowerCase() == 'admin' ||
-      isAdminEmail(userEmail.value);
+  /// Extracts `admin`, `staff`, or `customer` from Firebase Auth ID token
+  /// custom claims, or returns `null` when no role claim is set.
+  static String? roleFromClaims(Map<String, dynamic>? claims) {
+    if (claims == null) return null;
+    final rawRole = claims['role'];
+    if (rawRole is String) {
+      final normalized = rawRole.trim().toLowerCase();
+      if (normalized == 'admin' ||
+          normalized == 'staff' ||
+          normalized == 'customer') {
+        return normalized;
+      }
+    }
+    if (claims['admin'] == true) return 'admin';
+    if (claims['staff'] == true) return 'staff';
+    return null;
+  }
 
-  bool get isStaff =>
-      !isAdmin &&
-      (userRole.value.trim().toLowerCase() == 'staff' ||
-          isStaffEmail(userEmail.value));
+  bool get isAdmin {
+    final role = userRole.value.trim().toLowerCase();
+    if (hasTokenClaims.value) {
+      return role == 'admin';
+    }
+    return role == 'admin' || isAdminEmail(userEmail.value);
+  }
+
+  bool get isStaff {
+    if (isAdmin) return false;
+    final role = userRole.value.trim().toLowerCase();
+    if (hasTokenClaims.value) {
+      return role == 'staff';
+    }
+    return role == 'staff' || isStaffEmail(userEmail.value);
+  }
 
   @override
   void onInit() {
@@ -89,6 +116,20 @@ class AuthController extends GetxController {
     return 'Driver';
   }
 
+  Future<String?> _readTokenClaimRole(
+    fb.User user, {
+    bool forceRefresh = true,
+  }) async {
+    fb.IdTokenResult tokenResult;
+    try {
+      tokenResult = await user.getIdTokenResult(forceRefresh);
+    } catch (_) {
+      tokenResult = await user.getIdTokenResult(false);
+    }
+    hasTokenClaims.value = true;
+    return roleFromClaims(tokenResult.claims);
+  }
+
   Future<void> _verifyRestoredSession(
     String savedEmail,
     String savedUid,
@@ -106,8 +147,13 @@ class AuthController extends GetxController {
         return;
       }
 
-      // Refresh latest profile & enforce block/termination status from Firestore.
-      final profile = await _loadOrCreateProfile(authEmail, user.uid);
+      // Read signed custom claims first, then refresh profile & moderation status.
+      final claimRole = await _readTokenClaimRole(user, forceRefresh: true);
+      final profile = await _loadOrCreateProfile(
+        authEmail,
+        user.uid,
+        claimRole: claimRole,
+      );
       if (profile.status == 'blocked' || profile.status == 'terminated') {
         await signOut(silent: true);
         showToast(_blockedMessage(profile.status, profile.statusReason));
@@ -347,7 +393,7 @@ class AuthController extends GetxController {
           final status = (data['status'] as String? ?? 'active').trim().toLowerCase();
           final reason = (data['status_reason'] as String? ?? '').trim();
           final role = (data['role'] as String? ?? '').trim().toLowerCase();
-          if (role.isNotEmpty && role != userRole.value) {
+          if (!hasTokenClaims.value && role.isNotEmpty && role != userRole.value) {
             userRole.value = role;
           }
           if (status == 'blocked' || status == 'terminated') {
@@ -377,11 +423,20 @@ class AuthController extends GetxController {
         email: cleanEmail,
         password: password,
       );
-      final profile = await _loadOrCreateProfile(cleanEmail, credential.user!.uid);
+      final claimRole = await _readTokenClaimRole(
+        credential.user!,
+        forceRefresh: true,
+      );
+      final profile = await _loadOrCreateProfile(
+        cleanEmail,
+        credential.user!.uid,
+        claimRole: claimRole,
+      );
 
       if (profile.status == 'blocked' || profile.status == 'terminated') {
         await fb.FirebaseAuth.instance.signOut();
         await _clearPersistedSession();
+        hasTokenClaims.value = false;
         isLoading.value = false;
         showToast(_blockedMessage(profile.status, profile.statusReason));
         return false;
@@ -407,7 +462,17 @@ class AuthController extends GetxController {
       await _syncStaffNameCacheIfNeeded(profile.name);
 
       isLoading.value = false;
-      showToast('Signed in as ${displayName.value}');
+      if (claimRole == null &&
+          (isAdminEmail(cleanEmail) || isStaffEmail(cleanEmail))) {
+        debugPrint(
+          '[AuthController] $cleanEmail signed in without staff/admin custom claims; run scripts/set_custom_claims.mjs.',
+        );
+        showToast(
+          'Signed in as customer — staff/admin access requires Firebase custom claims.',
+        );
+      } else {
+        showToast('Signed in as ${displayName.value}');
+      }
       return true;
     } on fb.FirebaseAuthException catch (e) {
       isLoading.value = false;
@@ -436,11 +501,20 @@ class AuthController extends GetxController {
         email: cleanEmail,
         password: password,
       );
-      final profile = await _loadOrCreateProfile(cleanEmail, credential.user!.uid);
+      final claimRole = await _readTokenClaimRole(
+        credential.user!,
+        forceRefresh: false,
+      );
+      final profile = await _loadOrCreateProfile(
+        cleanEmail,
+        credential.user!.uid,
+        claimRole: claimRole,
+      );
 
       if (profile.status == 'blocked' || profile.status == 'terminated') {
         await fb.FirebaseAuth.instance.signOut();
         await _clearPersistedSession();
+        hasTokenClaims.value = false;
         isLoading.value = false;
         showToast(_blockedMessage(profile.status, profile.statusReason));
         return false;
@@ -488,8 +562,9 @@ class AuthController extends GetxController {
     String statusReason,
   })> _loadOrCreateProfile(
     String cleanEmail,
-    String authUid,
-  ) async {
+    String authUid, {
+    String? claimRole,
+  }) async {
     final users = FirebaseFirestore.instance.collection('users');
     final directDoc = await users.doc(authUid).get();
     final emailSnap = await users.where('email', isEqualTo: cleanEmail).get();
@@ -503,19 +578,17 @@ class AuthController extends GetxController {
     }
 
     final defaultName = _fallbackNameFromEmail(cleanEmail);
-    final defaultRole = isAdminEmail(cleanEmail)
-        ? 'admin'
-        : (isStaffEmail(cleanEmail) ? 'staff' : 'customer');
+    // Custom claims from Firebase Auth are authoritative when verified.
+    final defaultRole = claimRole ??
+        (hasTokenClaims.value
+            ? 'customer'
+            : (isAdminEmail(cleanEmail)
+                ? 'admin'
+                : (isStaffEmail(cleanEmail) ? 'staff' : 'customer')));
     final fbUser = fb.FirebaseAuth.instance.currentUser;
 
     if (docsById.isNotEmpty) {
-      // Pick canonical doc (prefer authUid doc when present so reads/writes align)
-      final canonicalDoc = docsById[authUid] ?? docsById.values.first;
-      final canonicalData = canonicalDoc.data() ?? <String, dynamic>{};
-      final rawUidField = (canonicalData['user_id'] as String? ?? '').trim();
-      final canonicalUid = directDoc.exists
-          ? authUid
-          : (rawUidField.isNotEmpty ? rawUidField : canonicalDoc.id);
+      final canonicalUid = authUid;
 
       // Prefer the richest/most recently updated name and avatar across any matching docs
       String bestName = '';
@@ -531,11 +604,13 @@ class AuthController extends GetxController {
         final updatedAt = data['updated_at'];
         final tsMs = updatedAt is Timestamp ? updatedAt.millisecondsSinceEpoch : 0;
 
-        final candidateRole = (data['role'] as String? ?? '').trim().toLowerCase();
-        if (candidateRole == 'admin') {
-          resolvedRole = 'admin';
-        } else if (candidateRole == 'staff' && resolvedRole != 'admin') {
-          resolvedRole = 'staff';
+        if (!hasTokenClaims.value && claimRole == null) {
+          final candidateRole = (data['role'] as String? ?? '').trim().toLowerCase();
+          if (candidateRole == 'admin') {
+            resolvedRole = 'admin';
+          } else if (candidateRole == 'staff' && resolvedRole != 'admin') {
+            resolvedRole = 'staff';
+          }
         }
 
         final candidateStatus = (data['status'] as String? ?? 'active').trim().toLowerCase();
@@ -576,18 +651,38 @@ class AuthController extends GetxController {
         bestAvatar = (fbUser?.photoURL ?? '').trim();
       }
 
-      // Heal canonical and auth_uid link only for active accounts
+      // Heal canonical doc for active accounts without altering protected fields on existing docs.
       if (resolvedStatus == 'active') {
         try {
-          await users.doc(canonicalUid).set({
-            'user_id': canonicalUid,
-            'auth_uid': authUid,
-            'email': cleanEmail,
-            'name': bestName,
-            'avatar_url': bestAvatar,
-            'role': resolvedRole,
-            'status': 'active',
-          }, SetOptions(merge: true));
+          if (!directDoc.exists) {
+            await users.doc(canonicalUid).set({
+              'user_id': canonicalUid,
+              'auth_uid': authUid,
+              'email': cleanEmail,
+              'name': bestName,
+              'avatar_url': bestAvatar,
+              'role': resolvedRole,
+              'status': 'active',
+              'status_reason': '',
+              'created_at': FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
+          } else {
+            final payload = <String, dynamic>{
+              'user_id': canonicalUid,
+              'auth_uid': authUid,
+              'email': cleanEmail,
+              'name': bestName,
+              'avatar_url': bestAvatar,
+            };
+            if (claimRole != null &&
+                (directDoc.data()?['role'] as String?)?.trim().toLowerCase() !=
+                    claimRole) {
+              if (claimRole == 'admin') {
+                payload['role'] = claimRole;
+              }
+            }
+            await users.doc(canonicalUid).set(payload, SetOptions(merge: true));
+          }
         } catch (_) {}
       }
 
@@ -665,6 +760,7 @@ class AuthController extends GetxController {
     userId.value = '';
     avatarUrl.value = '';
     userRole.value = 'customer';
+    hasTokenClaims.value = false;
     accountStatus.value = 'active';
 
     if (Get.isRegistered<SyncController>()) {

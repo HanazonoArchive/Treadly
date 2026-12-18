@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:get/get.dart';
 
+import '../controllers/auth_controller.dart';
 import '../models/tire.dart';
 import 'firebase_sync_service.dart';
 
@@ -32,10 +34,12 @@ class TireRepository {
     });
     if (fallbackList.isNotEmpty &&
         (tires.length < fallbackList.length || hasStaleAssets)) {
-      debugPrint(
-        '[TireRepository] Updated catalog detected (${fallbackList.length} bundled vs ${tires.length} in Firestore). Syncing to Firestore...',
-      );
-      FirebaseSyncService.instance.syncTires(fallbackList);
+      if (_canWriteCatalog()) {
+        debugPrint(
+          '[TireRepository] Updated catalog detected (${fallbackList.length} bundled vs ${tires.length} in Firestore). Syncing to Firestore...',
+        );
+        FirebaseSyncService.instance.syncTires(fallbackList);
+      }
       return fallbackList;
     }
 
@@ -44,6 +48,16 @@ class TireRepository {
     }
 
     return fallbackList;
+  }
+
+  bool _canWriteCatalog() {
+    try {
+      if (Get.isRegistered<AuthController>()) {
+        final auth = Get.find<AuthController>();
+        return !auth.isGuest.value && (auth.isStaff || auth.isAdmin);
+      }
+    } catch (_) {}
+    return false;
   }
 
   Future<List<Tire>> _fetchFromFirestore() async {

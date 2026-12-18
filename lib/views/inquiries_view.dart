@@ -929,26 +929,26 @@ class _InquiriesViewState extends State<InquiriesView> {
     final paymentMethods = [
       {
         'id': 'GCash',
-        'title': 'GCash',
-        'subtitle': 'Fast checkout with GCash e-Wallet',
+        'title': 'GCash (Simulated)',
+        'subtitle': 'Simulated checkout with GCash e-Wallet — no real charge',
         'icon': Icons.phone_android_rounded,
       },
       {
         'id': 'Maya',
-        'title': 'Maya',
-        'subtitle': 'Pay seamlessly with Maya e-Wallet',
+        'title': 'Maya (Simulated)',
+        'subtitle': 'Simulated checkout with Maya e-Wallet — no real charge',
         'icon': Icons.account_balance_wallet_rounded,
       },
       {
         'id': 'Credit / Debit Card',
-        'title': 'Credit / Debit Card',
-        'subtitle': 'Visa, Mastercard, or JCB',
+        'title': 'Credit / Debit Card (Simulated)',
+        'subtitle': 'Simulated Visa, Mastercard, or JCB — no real charge',
         'icon': Icons.credit_card_rounded,
       },
       {
         'id': 'Workshop Bay Counter',
         'title': 'Pay at Workshop Counter',
-        'subtitle': 'Pay in cash or by card at the shop',
+        'subtitle': 'Reserve now and pay in person at the shop',
         'icon': Icons.store_mall_directory_rounded,
       },
     ];
@@ -1159,7 +1159,33 @@ class _InquiriesViewState extends State<InquiriesView> {
                         );
                       }).toList(),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: AppTheme.surfaceDark,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppTheme.borderDark),
+                      ),
+                      child: const Row(
+                        children: [
+                          Icon(LucideIcons.info, size: 15, color: AppTheme.textSecondary),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Demo mode: GCash, Maya, and card payments are simulated. No payment gateway or real charge is processed.',
+                              style: TextStyle(
+                                color: AppTheme.textSecondary,
+                                fontSize: 11,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
 
                     SizedBox(
                       width: double.infinity,
@@ -1183,7 +1209,9 @@ class _InquiriesViewState extends State<InquiriesView> {
                           controller.selectedFilter.value = 'Placed';
                         },
                         child: Text(
-                          'Pay ${item.formattedTotalPrice}',
+                          selectedMethod == 'Workshop Bay Counter'
+                              ? 'Confirm Counter Payment (${item.formattedTotalPrice})'
+                              : 'Simulate Pay ${item.formattedTotalPrice}',
                           style: const TextStyle(
                             fontFamily: 'Poppins',
                             fontWeight: FontWeight.bold,

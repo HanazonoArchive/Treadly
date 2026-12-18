@@ -1,0 +1,201 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Staff and admin roles are enforced via Firebase Auth Custom Claims
+    // assigned server-side with the Firebase Admin SDK (see scripts/set_custom_claims.mjs).
+    // Client-side email checks or client-written profile fields are never trusted.
+    function tokenRole() {
+      return isSignedIn() ? request.auth.token.get('role', '') : '';
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        tokenRole() == 'admin' ||
+        request.auth.token.get('admin', false) == true
+      );
+    }
+
+    function isStaff() {
+      return isSignedIn() && !isAdmin() && (
+        tokenRole() == 'staff' ||
+        request.auth.token.get('staff', false) == true
+      );
+    }
+
+    function isStaffOrAdmin() {
+      return isAdmin() || isStaff();
+    }
+
+    function expectedRole() {
+      return isAdmin() ? 'admin' : (isStaff() ? 'staff' : 'customer');
+    }
+
+    function isSelf(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function tokenEmail() {
+      return isSignedIn() ? request.auth.token.get('email', '') : '';
+    }
+
+    function isNotBlocked() {
+      return isAdmin() ||
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        !(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', 'active') in ['blocked', 'terminated']);
+    }
+
+    // Public tire catalog: guests and customers can browse;
+    // only active staff or admin can create/update/delete catalog items, stock, and prices.
+    match /tires/{tireId} {
+      allow read: if true;
+      allow create, update, delete: if isStaffOrAdmin() && isNotBlocked();
+    }
+
+    // User profiles and admin moderation state.
+    match /users/{userId} {
+      allow get: if isAdmin() ||
+        isSelf(userId) ||
+        (isSignedIn() && tokenEmail() != '' && resource.data.email == tokenEmail()) ||
+        (isStaff() && isNotBlocked() && resource.data.role == 'staff');
+
+      // Allows own profile lookup, staff directory query (role == 'staff'), and Admin user list.
+      allow list: if isAdmin() ||
+        (isSignedIn() && resource.data.user_id == request.auth.uid) ||
+        (isSignedIn() && tokenEmail() != '' && resource.data.email == tokenEmail()) ||
+        (isStaff() && isNotBlocked() && resource.data.role == 'staff');
+
+      allow create: if isAdmin() || (
+        isSelf(userId) &&
+        request.resource.data.user_id == request.auth.uid &&
+        request.resource.data.get('status', 'active') == 'active' &&
+        request.resource.data.get('status_reason', '') == '' &&
+        request.resource.data.get('role', 'customer') == expectedRole()
+      );
+
+      allow update: if (
+        // Admin moderates non-admin accounts (block, unblock, terminate).
+        isAdmin() &&
+        !(resource.data.get('role', 'customer') == 'admin' &&
+          request.resource.data.get('status', 'active') in ['blocked', 'terminated'])
+      ) || (
+        // Active users can edit their own display name and avatar,
+        // but cannot escalate their role or clear moderation flags.
+        (isSelf(userId) || (isSignedIn() && tokenEmail() != '' && resource.data.email == tokenEmail())) &&
+        resource.data.get('status', 'active') == 'active' &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'role',
+          'status',
+          'status_reason',
+          'blocked_at',
+          'terminated_at'
+        ])
+      );
+
+      allow delete: if isAdmin() || isSelf(userId);
+    }
+
+    // Customer orders and pre-purchase open chats.
+    match /inquiries/{inquiryId} {
+      function isInquiryOwner() {
+        return isSignedIn() && (
+          resource.data.user_id == request.auth.uid ||
+          (tokenEmail() != '' && resource.data.user_id == tokenEmail())
+        );
+      }
+
+      function isUnclaimedOrAssignedToSelf() {
+        return resource.data.get('assigned_staff_id', null) == null ||
+          resource.data.get('assigned_staff_id', '') == '' ||
+          resource.data.get('assigned_staff_id', '') == 'staff' ||
+          resource.data.get('assigned_staff_id', '') == request.auth.uid ||
+          (tokenEmail() != '' && resource.data.get('assigned_staff_id', '') == tokenEmail());
+      }
+
+      allow read: if isAdmin() ||
+        (isStaff() && isNotBlocked()) ||
+        (isInquiryOwner() && isNotBlocked());
+
+      allow create: if isSignedIn() &&
+        isNotBlocked() &&
+        request.resource.data.user_id == request.auth.uid &&
+        request.resource.data.get('assigned_staff_id', null) == null &&
+        (
+          (request.resource.data.get('thread_type', 'order') == 'open_chat' &&
+            request.resource.data.status == 'submitted' &&
+            request.resource.data.get('service_fee', 0) == 0) ||
+          (request.resource.data.get('thread_type', 'order') == 'order' &&
+            request.resource.data.status == 'unpaid')
+        );
+
+      allow update: if isAdmin() || (
+        isStaff() &&
+        isNotBlocked() &&
+        isUnclaimedOrAssignedToSelf() &&
+        !(resource.data.get('status', '') == 'completed' &&
+          request.resource.data.get('status', '') == 'cancelled') &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'user_id',
+          'order_id',
+          'thread_type',
+          'tire_id',
+          'unit_price',
+          'quantity',
+          'is_set_of_four',
+          'service_fee',
+          'created_at'
+        ])
+      ) || (
+        isInquiryOwner() &&
+        isNotBlocked() &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'user_id',
+          'order_id',
+          'thread_type',
+          'tire_id',
+          'tire_brand',
+          'tire_model',
+          'tire_size',
+          'unit_price',
+          'quantity',
+          'is_set_of_four',
+          'service_fee',
+          'assigned_staff_id',
+          'assigned_staff_name',
+          'created_at'
+        ]) &&
+        (
+          request.resource.data.status == resource.data.status ||
+          (resource.data.status == 'unpaid' && request.resource.data.status == 'submitted') ||
+          (resource.data.status in ['unpaid', 'submitted', 'responded'] &&
+            request.resource.data.status == 'cancelled')
+        )
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // Staff-to-admin moderation reports.
+    match /reports/{reportId} {
+      allow read: if isAdmin();
+
+      allow create: if isStaffOrAdmin() &&
+        isNotBlocked() &&
+        request.resource.data.status == 'pending' &&
+        (isAdmin() ||
+          request.resource.data.reported_by_staff_id == request.auth.uid ||
+          (tokenEmail() != '' && request.resource.data.reported_by_staff_id == tokenEmail()));
+
+      allow update, delete: if isAdmin();
+    }
+
+    // Default deny for any other path.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

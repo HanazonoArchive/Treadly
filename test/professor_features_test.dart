@@ -82,6 +82,26 @@ void main() {
       expect(auth.isStaff, isTrue);
       expect(auth.isAdmin, isFalse);
     });
+
+    test('Firebase custom claims override email domain checks when verified', () {
+      expect(AuthController.roleFromClaims({'role': 'admin'}), 'admin');
+      expect(AuthController.roleFromClaims({'role': 'staff'}), 'staff');
+      expect(AuthController.roleFromClaims({'admin': true}), 'admin');
+      expect(AuthController.roleFromClaims({'staff': true}), 'staff');
+      expect(AuthController.roleFromClaims({}), isNull);
+
+      final auth = AuthController();
+      auth.hasTokenClaims.value = true;
+      auth.userEmail.value = 'admin@treadly.com';
+      auth.userRole.value = 'customer';
+      expect(auth.isAdmin, isFalse);
+      expect(auth.isStaff, isFalse);
+
+      auth.userEmail.value = 'owner@gmail.com';
+      auth.userRole.value = 'staff';
+      expect(auth.isStaff, isTrue);
+      expect(auth.isAdmin, isFalse);
+    });
   });
 
   group('UserReport, AppUserRecord & AdminController moderation', () {
